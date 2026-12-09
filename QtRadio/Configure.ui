@@ -660,7 +660,7 @@
         <string>Save Main Window Geometry</string>
        </property>
        <property name="checked">
-        <bool>false</bool>
+        <bool>true</bool>
        </property>
       </widget>
       <widget class="QLabel" name="label_34">
@@ -882,7 +882,7 @@
              </rect>
             </property>
             <property name="minimum">
-             <number>1</number>
+             <number>7</number>
             </property>
             <property name="maximum">
              <number>1000</number>

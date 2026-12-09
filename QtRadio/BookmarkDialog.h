@@ -14,6 +14,9 @@ public:
 
     void setTitle(QString t);
     void setFrequency(QString f);
+    void setBand(QString b);
+    void setMode(QString m);
+    void setFilter(QString f);
 
     QString getTitle();
 

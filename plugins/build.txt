@@ -1,0 +1,1 @@
+gcc -O2 -std=gnu11 -Wall -Wextra -Wno-cpp -I /opt/OpenMT_stuff/rade_c/src -I build/src -I /opt/OpenMT_stuff/opus/dnn -I /opt/OpenMT_stuff/opus/celt -I /opt/OpenMT_stuff/opus/include -I/opt/OpenMT_stuff/opus -I include -I lib -I compat rade/rade.c lib/plugin_client.c /opt/OpenMT_stuff/rade_c/build/src/librade.so.0.1 /opt/OpenMT_stuff/opus/cb/libopus.a -lm -lpthread -o rade_plugin

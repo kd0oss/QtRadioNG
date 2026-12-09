@@ -1,0 +1,80 @@
+/* Night Shift: dark station with an amber accent
+ * Generated from one template for all themes; colours only, no sizes or fonts,
+ * so QtRadio's fixed layouts are unchanged. Edit freely. */
+
+QMainWindow, QDialog { background-color: #0F1216; }
+QWidget { color: #E6E9EE; }
+QToolTip { background-color: #171B21; color: #E6E9EE; border: 1px solid #232932; }
+
+QMenuBar { background-color: #12161B; color: #AEB6C2; border-bottom: 1px solid #232932; }
+QMenuBar::item { background: transparent; padding: 4px 10px; }
+QMenuBar::item:selected { background-color: #20262E; color: #E6E9EE; border-radius: 4px; }
+QMenuBar::item:disabled { color: #5C6470; }
+QMenu { background-color: #171B21; color: #E6E9EE; border: 1px solid #232932; padding: 4px; }
+QMenu::item { padding: 5px 24px 5px 24px; border-radius: 4px; }
+QMenu::item:selected { background-color: #2A2112; color: #FFD27A; }
+QMenu::item:disabled { color: #5C6470; }
+QMenu::separator { height: 1px; background: #232932; margin: 4px 8px; }
+
+QPushButton, QToolButton { background-color: #20262E; color: #E6E9EE; border: 1px solid #2E3540; border-bottom: 1px solid #2E3540; border-radius: 5px; padding: 1px 4px; }
+QPushButton:hover, QToolButton:hover { border-color: #F5A524; }
+QPushButton:pressed, QToolButton:pressed { background-color: #2A2112; }
+QPushButton:checked, QToolButton:checked { background-color: #F5A524; color: #1A1206; border-color: #F5A524; }
+QPushButton:disabled, QToolButton:disabled { color: #5C6470; border-color: #232932; }
+
+QComboBox { background-color: #20262E; color: #E6E9EE; border: 1px solid #2E3540; border-radius: 5px; padding: 1px 8px; }
+QComboBox:hover { border-color: #F5A524; }
+QComboBox QAbstractItemView { background-color: #171B21; color: #E6E9EE; border: 1px solid #232932; selection-background-color: #2A2112; selection-color: #FFD27A; }
+QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QListView, QTreeView, QTableView { background-color: #0F1216; color: #E6E9EE; border: 1px solid #2E3540; border-radius: 4px; selection-background-color: #F5A524; selection-color: #1A1206; }
+
+QSlider::groove:horizontal { height: 4px; background: #2E3540; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #F5A524; border-radius: 2px; }
+QSlider::handle:horizontal { background: #E6E9EE; border: 1px solid #2E3540; width: 12px; margin: -5px 0; border-radius: 6px; }
+QSlider::groove:vertical { width: 4px; background: #2E3540; border-radius: 2px; }
+QSlider::add-page:vertical { background: #F5A524; border-radius: 2px; }
+QSlider::handle:vertical { background: #E6E9EE; border: 1px solid #2E3540; height: 12px; margin: 0 -5px; border-radius: 6px; }
+
+QProgressBar { background-color: #0F1216; color: #AEB6C2; border: 1px solid #232932; border-radius: 3px; text-align: center; }
+QProgressBar::chunk { background-color: #3DD68C; border-radius: 2px; }
+
+QTabWidget::pane { background-color: #171B21; border: 1px solid #232932; border-radius: 6px; top: -1px; }
+QTabBar::tab { background-color: #12161B; color: #AEB6C2; border: 1px solid #232932; border-bottom: none; padding: 4px 12px; border-top-left-radius: 6px; border-top-right-radius: 6px; }
+QTabBar::tab:selected { background-color: #171B21; color: #FFD27A; }
+QGroupBox { border: 1px solid #232932; border-radius: 6px; margin-top: 10px; padding-top: 4px; }
+QGroupBox::title { subcontrol-origin: margin; left: 4px; padding: 0 1px; color: #AEB6C2; }
+QCheckBox, QRadioButton { background: transparent; spacing: 6px; }
+QCheckBox::indicator { width: 12px; height: 12px; border: 1px solid #2E3540; border-radius: 3px; background-color: #0F1216; }
+QRadioButton::indicator { width: 12px; height: 12px; border: 1px solid #2E3540; border-radius: 7px; background-color: #0F1216; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked { background-color: #F5A524; border: 3px solid #0F1216; outline: none; }
+QCheckBox::indicator:checked { border-radius: 3px; }
+QRadioButton::indicator:checked { border-radius: 7px; }
+QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: #F5A524; }
+
+QScrollBar:horizontal { background: #12161B; height: 10px; margin: 0; }
+QScrollBar:vertical { background: #12161B; width: 10px; margin: 0; }
+QScrollBar::handle { background: #2E3540; border-radius: 4px; min-width: 24px; min-height: 24px; }
+QScrollBar::handle:hover { background: #2E3540; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+
+QStatusBar { background-color: #12161B; color: #AEB6C2; border-top: 1px solid #232932; }
+QGraphicsView { border: 1px solid #232932; background-color: #0B0E12; }
+
+/* panels that used to carry inline colours */
+UI QLabel#titlelabel { background-color: #12161B; color: #FFD27A; }
+UI QFrame#frame_2 { background-color: #171B21; border: 1px solid #232932; border-radius: 8px; }
+QProgressBar#audioLevelBar { color: #AEB6C2; }
+
+/* VFO frequency display: the active VFO's digits, then the other VFO's */
+vfo QFrame#frame_2, vfo QFrame#frame_2 QLabel { background-color: #0B0E12; }
+vfo QFrame#frame_2 { border: 1px solid #2E3540; border-radius: 6px; }
+vfo QFrame#frame_2 QLabel { color: #FFD27A; }
+vfo QFrame#frame_2 QLabel:disabled { color: #6B5A35; }
+
+/* VFO A/B buttons: receiving, transmitting, split transmit VFO (any layout) */
+QPushButton[vfoState="rx"] { background-color: #F5A524; color: #1A1206; border-color: #F5A524; }
+QPushButton[vfoState="tx"] { background-color: #E5484D; color: #FFFFFF; border-color: #E5484D; }
+QPushButton[vfoState="split"] { background-color: #3A1C1E; color: #FFB3B3; border-color: #E5484D; }
+QPushButton[flash="true"] { background-color: #FFE7A8; color: #1A1206; }
+
+KeypadDialog QLabel#frequency { background-color: #0B0E12; color: #FFD27A; border: 1px solid #2E3540; border-radius: 4px; }

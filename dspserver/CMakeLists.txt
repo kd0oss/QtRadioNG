@@ -27,15 +27,19 @@ endif()
 message(STATUS "WDSP: ${WDSP_LIBRARY}")
 
 find_package(Threads REQUIRED)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/platform.cmake")
 find_package(OpenMP REQUIRED COMPONENTS C)
 find_package(PkgConfig REQUIRED)
-set(DSPSERVER_PKG_LIST fftw3 samplerate openssl libevent libevent_openssl)
+# SSL connections for clients (port 9000): not finished, off by default
+option(USE_SSL "dspserver: SSL client connections (needs OpenSSL)" OFF)
+set(DSPSERVER_PKGS fftw3 samplerate libevent)
 if(NOT WIN32)
-    list(APPEND DSPSERVER_PKG_LIST libevent_pthreads)
+    list(APPEND DSPSERVER_PKGS libevent_pthreads)   # Windows: libevent's own Windows threads
 endif()
-pkg_check_modules(DSPSERVER_DEPS REQUIRED IMPORTED_TARGET ${DSPSERVER_PKG_LIST})
-
-include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/platform.cmake")
+if(USE_SSL)
+    list(APPEND DSPSERVER_PKGS openssl libevent_openssl)
+endif()
+pkg_check_modules(DSPSERVER_DEPS REQUIRED IMPORTED_TARGET ${DSPSERVER_PKGS})
 
 add_executable(dspserver
     audiostream.c
@@ -63,9 +67,7 @@ target_link_libraries(dspserver PRIVATE
     qtr_platform
     Threads::Threads
     m)
-if(WIN32)
-    target_link_libraries(dspserver PRIVATE avrt)
-else()
+if(NOT WIN32)
     target_link_libraries(dspserver PRIVATE rt)     # timer_create (Windows: compat/win/qtr_timer.h)
 endif()
 set_target_properties(dspserver PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)

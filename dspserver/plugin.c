@@ -130,6 +130,7 @@ typedef struct
     PLUGIN         *plugin;      // its plugin; NULL if not connected (silence)
     int             mode;        // index in plugin->mode
     bool            tx;
+    long long       freq;        // receive dial frequency, Hz; kept across mode changes (0: not set yet)
     double          rx_gain;
     double          mic_gain;
     // receive
@@ -517,8 +518,34 @@ static void attach(PSTREAM *s, int8_t stream, PLUGIN *p, int idx)
         snprintf(text, sizeof(text), "%s %s", s->tx ? "tx" : "rx", p->mode[idx].name);
         queue_text(p, PLG_START, stream, text);
         fprintf(stderr, "plugin: stream %d -> %s mode %s\n", stream, p->name, p->mode[idx].name);
+        if (s->freq > 0)                 /* the plugin starts knowing the dial */
+        {
+            snprintf(text, sizeof(text), "freq=%lld", s->freq);
+            queue_text(p, PLG_SETTING, stream, text);
+        }
     }
 } // end attach
+
+
+/* The receive dial frequency of a stream (SETFREQ): sent to its plugin as the
+ * setting "freq=<Hz>", so a plugin can report where it is. */
+void plugin_set_frequency(int8_t stream, long long freq)
+{
+    PSTREAM *s;
+
+    if (stream < 0 || stream >= MAX_RFSTREAMS)
+        return;
+    s = &pstream[stream];
+    pthread_mutex_lock(&s->lock);
+    s->freq = freq;
+    if (s->plugin != NULL)
+    {
+        char text[48];
+        snprintf(text, sizeof(text), "freq=%lld", freq);
+        queue_text(s->plugin, PLG_SETTING, stream, text);
+    }
+    pthread_mutex_unlock(&s->lock);
+} // end plugin_set_frequency
 
 
 bool plugin_set_mode(int8_t stream, int mode, bool tx, int *filter_low, int *filter_high)
@@ -596,6 +623,16 @@ void plugin_rx_process(int8_t stream, const double *iq_qi, int n, int rate, doub
     PSTREAM *s = &pstream[stream];
     float *iq, *rs, *audio;
     long nrs = 0;
+
+    /* DEBUG: about every two seconds of input, state of the plugin feed */
+    static long dbg_n = 0, dbg_next = 0;
+    dbg_n += n;
+    if (dbg_n >= dbg_next)
+    {
+        fprintf(stderr, "plugin dbg: stream %d rate %d samples %ld plugin %s tx %d\n",
+                stream, rate, dbg_n, s->plugin ? "yes" : "NULL", (int)s->tx);
+        dbg_next = dbg_n + (rate > 0 ? 2L * rate : 1L);
+    }
 
     pthread_mutex_lock(&s->lock);
     if (s->plugin == NULL || s->tx || rate <= 0)

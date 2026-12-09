@@ -15,6 +15,28 @@ namespace Ui {
     class vfo;
 }
 
+class QLabel;
+class QComboBox;
+class QSlider;
+class QToolButton;
+class QAbstractButton;
+class QPushButton;
+
+// The VFO's widgets, for layouts that arrange them differently (Front Panel)
+struct VfoParts
+{
+    QFrame *display;                    // the digit display (frame_2)
+    QList<QLabel *> rowA, rowB;         // MHz . kHz , Hz labels of VFO A and B
+    QList<QWidget *> stepMarks;         // the step marks under the digits
+    QPushButton *vfoA, *vfoB, *aToB, *bToA, *exch, *rit, *scanDn, *scanUp;
+    QToolButton *up, *down;
+    QList<QAbstractButton *> bands;     // band buttons in band order
+    QLabel *selectedLabel, *ritValue;
+    QComboBox *receiver;
+    QSlider *ritSlider;
+    QList<QWidget *> lines;             // separator lines of the classic layout
+};
+
 class vfo : public QFrame
 {
     Q_OBJECT
@@ -29,6 +51,8 @@ public:
     void checkBandBtn(int band);
     void setBandFrequency(long long f) {bandFrequency = f;}
     void pttChange(bool pttState);
+    VfoParts parts(void);
+    QString stepText(void) const;
 
 public slots:
     void on_pBtnvfoA_clicked();  // moved from private for rigctl
@@ -38,6 +62,8 @@ public slots:
     void resetSelectedReceiver(void);
     void changeReceiver(int);
     void setCurrentReceiver(int);
+    void knobTurned(int detents);   // tuning knob: detents > 0 tune up by the step
+    void nextStep(void);            // cycle the step, 1 Hz ... 1 MHz
 
 signals:
     void sendVfoFreq(int freq);
@@ -50,10 +76,10 @@ signals:
     void getBandFrequency();
     void vfoStepBtnClicked(int direction);
     void receiverChanged(int);
+    void stepChanged(QString step);
 
 protected:
-    void wheelEvent( QWheelEvent*);
-    void mousePressEvent( QMouseEvent*);
+    bool eventFilter(QObject *obj, QEvent *event);
 
 private slots:
     void btnGrpClicked(int);
@@ -88,7 +114,10 @@ private:
     void timerEvent(QTimerEvent *event);
     long long readA();
     long long readB();
-    int getDigit(int x, int y);
+    int digitBase(QLabel *label);
+    int digitAt(QLabel *label, int x);
+    void digitRightClick(int digit);
+    void digitWheel(int digit, int angleDeltaY);
     bool ptt; // ptt on = true, ptt off = false
     char selectedVFO; //'A', 'B', 'S' to indicate which vfo state.
     long long bandFrequency; //A copy of band.currentFrequency & updated by emit getbandFrequency

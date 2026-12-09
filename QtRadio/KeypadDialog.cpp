@@ -28,7 +28,7 @@ KeypadDialog::KeypadDialog(QWidget *parent) :
 {
     ui->setupUi(this);
 
-    ui->frequency->setStyleSheet("QLabel { background-color : black; color : green; }");
+    // colours: the theme's style sheet (KeypadDialog QLabel#frequency)
 
 
     connect(ui->pushButton_0,&QPushButton::clicked,this,&KeypadDialog::key_0);

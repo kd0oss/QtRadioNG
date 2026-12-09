@@ -38,6 +38,7 @@ extern void process_tx_spectrum(int stream, double *tx_IQ);
 extern void dsp_mox_off(int8_t stream);
 extern void shutdown_client_rfstreams(struct _client_entry *current_item);
 extern void dsp_close_stream_channel(int stream);
+extern void dsp_detach_rx_stream(int stream);
 extern void shutdown_wideband_rfstreams(struct _client_entry *item);
 extern void wb_destroy_analyzer(int8_t ch);
 extern char *dsp_command(struct _client_entry*, unsigned char*);

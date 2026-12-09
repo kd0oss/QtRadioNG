@@ -28,6 +28,20 @@
 #include "ui_vfo.h"
 #include <QDebug>
 #include <QKeyEvent>
+#include <QStyle>
+#include <QWheelEvent>
+#include <QMouseEvent>
+#include <QFontMetrics>
+
+// Colours come from the theme's style sheet, which matches on these
+// properties; a changed property only shows after the widget is re-polished.
+static void setStyleProperty(QWidget *w, const char *name, const QVariant &value)
+{
+    w->setProperty(name, value);
+    w->style()->unpolish(w);
+    w->style()->polish(w);
+    w->update();
+}
 
 #if defined(LINUX)
   #include "powermate.h"
@@ -44,6 +58,7 @@ vfo::vfo(QWidget *parent) : QFrame(parent), ui(new Ui::vfo)
     setStepMark();
     selectedVFO = 'A';
     ptt = false;
+    setVfoBtnColour();
 
 //  setBandButton group ID numbers;
     ui->btnGrpBand->setId(ui->bandBtn_00, 0); // 160
@@ -59,6 +74,14 @@ vfo::vfo(QWidget *parent) : QFrame(parent), ui(new Ui::vfo)
     ui->btnGrpBand->setId(ui->bandBtn_10, 10); // 6
     ui->btnGrpBand->setId(ui->bandBtn_11, 11); // GEN
     ui->btnGrpBand->setId(ui->bandBtn_12, 12); // WWV
+
+    // mouse input on the digits, band buttons and RIT slider (see eventFilter)
+    for (QLabel *l : { ui->lbl_Amhz, ui->lbl_Akhz, ui->lbl_Ahz, ui->lbl_Bmhz, ui->lbl_Bkhz, ui->lbl_Bhz })
+        l->installEventFilter(this);
+    for (QAbstractButton *b : ui->btnGrpBand->buttons())
+        b->installEventFilter(this);
+    ui->hSlider->installEventFilter(this);
+    ui->frame_2->installEventFilter(this);      // events of disabled digit labels
 
     connect(ui->btnGrpBand, &QButtonGroup::idClicked, this, &vfo::btnGrpClicked);
     connect(ui->hSlider, &QSlider::valueChanged, this, &vfo::processRIT);
@@ -147,136 +170,200 @@ void vfo::timerEvent(QTimerEvent *event)
  {
     if (event->timerId() == timer.timerId()) {
         timer.stop();
-        ui->btnGrpBand->checkedButton()->setStyleSheet("background-color: normal");
+        if (ui->btnGrpBand->checkedButton() != nullptr)
+            setStyleProperty(ui->btnGrpBand->checkedButton(), "flash", false);
     } else {
         QWidget::timerEvent(event);
     }
 }
 
-void vfo::mousePressEvent(QMouseEvent *event)
+// Mouse input on the VFO goes through event filters on the widgets themselves
+// (digit labels, band buttons, RIT slider), so it keeps working wherever a
+// layout places them; it used to depend on fixed pixel positions in vfo.ui.
+bool vfo::eventFilter(QObject *obj, QEvent *event)
+{
+    QLabel *label = qobject_cast<QLabel *>(obj);
+
+    // The other VFO's digits are disabled, and Qt passes a disabled widget's
+    // mouse events to its parent: find the digit label under the pointer here.
+    if (obj == ui->frame_2 && (event->type() == QEvent::Wheel || event->type() == QEvent::MouseButtonPress))
+    {
+        QPoint p = event->type() == QEvent::Wheel ? static_cast<QWheelEvent *>(event)->position().toPoint()
+                                                  : static_cast<QMouseEvent *>(event)->pos();
+        QLabel *under = qobject_cast<QLabel *>(ui->frame_2->childAt(p));
+        if (under == nullptr || digitBase(under) < 0)
+            return QFrame::eventFilter(obj, event);
+        int x = under->mapFrom(ui->frame_2, p).x();
+        if (event->type() == QEvent::Wheel)
+        {
+            digitWheel(digitAt(under, x), static_cast<QWheelEvent *>(event)->angleDelta().y());
+            return true;
+        }
+        if (static_cast<QMouseEvent *>(event)->button() == Qt::RightButton)
+        {
+            digitRightClick(digitAt(under, x));
+            return true;
+        }
+        return QFrame::eventFilter(obj, event);
+    }
+
+    if (label != nullptr && digitBase(label) >= 0)
+    {
+        if (event->type() == QEvent::Wheel)
+        {
+            QWheelEvent *w = static_cast<QWheelEvent *>(event);
+            digitWheel(digitAt(label, (int)w->position().x()), w->angleDelta().y());
+            return true;
+        }
+        if (event->type() == QEvent::MouseButtonPress
+            && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton)
+        {
+            digitRightClick(digitAt(label, static_cast<QMouseEvent *>(event)->pos().x()));
+            return true;
+        }
+        return QFrame::eventFilter(obj, event);
+    }
+    if (event->type() == QEvent::MouseButtonPress
+        && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton)
+    {
+        QAbstractButton *b = qobject_cast<QAbstractButton *>(obj);
+        if (b != nullptr && ui->btnGrpBand->buttons().contains(b))
+        {
+            // right-click on a band button: store the band memory (button flashes)
+            timer.start(500, this);
+            if (ui->btnGrpBand->checkedButton() != nullptr)
+                setStyleProperty(ui->btnGrpBand->checkedButton(), "flash", true);
+            emit rightBandClick();  //connected to Band:quickMemStore via UI:quickMemStore
+            return true;
+        }
+        if (obj == ui->hSlider)
+        {
+            ui->hSlider->setValue(0);   // right-click resets RIT
+            return true;
+        }
+    }
+    return QFrame::eventFilter(obj, event);
+}
+
+
+// The position of a digit label's first digit in the 9-digit frequency
+// (0 MHz, 3 kHz, 6 Hz), plus 10 for VFO B; -1 for any other label.
+int vfo::digitBase(QLabel *label)
+{
+    if (label == ui->lbl_Amhz) return 0;
+    if (label == ui->lbl_Akhz) return 3;
+    if (label == ui->lbl_Ahz) return 6;
+    if (label == ui->lbl_Bmhz) return 10;
+    if (label == ui->lbl_Bkhz) return 13;
+    if (label == ui->lbl_Bhz) return 16;
+    return -1;
+}
+
+
+// Which digit is at x in a digit label: the labels are right-aligned and the
+// digits all have the same width. Returns 0 ... 8 for VFO A, 10 ... 18 for B.
+int vfo::digitAt(QLabel *label, int x)
+{
+    QFontMetrics fm(label->font());
+    int charW = qMax(1, fm.horizontalAdvance(QLatin1Char('0')));
+    int fromRight = label->contentsRect().right() - x;
+    int slot = 2 - (fromRight < 0 ? 0 : fromRight / charW);
+
+    return digitBase(label) + qBound(0, slot, 2);
+}
+
+
+// Right-click on a digit: round the frequency to that digit.
+void vfo::digitRightClick(int digit)
 {
     bool isVFOa = false;
-    int digit, cnt;
+    int cnt;
     long long freq, newFreq;
 
-    if (event->button() == Qt::RightButton) {
-
-//qDebug()<<Q_FUNC_INFO<<": event x/y = "<<event->x()<<"/"<<event->y();
-
-        //Check to see if we have right clicked on the band button group
-if ((event->pos().x() > 414) && (event->pos().x() < 573) &&
-    (event->pos().y() > 6) && (event->pos().y() < 111)) {
-//            storeVFO(); //make the selected button flash yellow & call store routine
-            timer.start(500,this);
-            ui->btnGrpBand->checkedButton()->setStyleSheet("background-color: yellow");
-            emit rightBandClick();  //connected to Band:quickMemStore via UI:quickMemStore
-
-        }   // Check to see if we have right clicked the RIT slider
-else if ((event->pos().x() > 189) && (event->pos().x() < 403) &&
-         (event->pos().y() > 89) && (event->pos().y() < 111)) {
-                ui->hSlider->setValue(0);
+    if (digit < 9) {    // 0 ... 8 is vfoA
+        freq = readA();
+        isVFOa = true;
+    }
+    else {                  // 10 ... 18 is vfoB
+        digit = digit - 10; // so convert to 0 ... 8.
+        freq = readB();
+    }
+    for (cnt = digit; cnt < 9; cnt++) {
+        ui->hSlider->setValue(0);
+    }
+    double freqd = (double)freq;
+    newFreq = (long long)(floor(freqd/pow(10,9-digit)+.5)*pow(10,9-digit));
+    freq = freq-newFreq;
+    if (isVFOa) {   //We right clicked on vfoA
+        if(selectedVFO == 'A' || selectedVFO == 'S') {
+            emit frequencyMoved(freq, 1);
         }
-        // We have clicked either on the display or somewhere else on the widget
-
-        else {  // Check to see if we have clicked outside the vfo display area
-            digit = getDigit(event->pos().x(), event->pos().y());
-//qDebug()<<Q_FUNC_INFO<<": The value of digit is ..."<<digit;
-            if (digit != 9) {       // getDigit returns 9 if click was outside display area.
-                if (digit < 9) {    // getDigit returns 0 ... 8 if we clicked on vfoA
-                    freq = readA();
-                    isVFOa = true;
-                }
-                else {                  // getDigit returns 10 ... 18 if we clicked on vfoB
-                    digit = digit - 10; // so convert to 1 ... 8.
-                    freq = readB();
-                }
-                for (cnt = digit; cnt < 9; cnt++) {
-                    ui->hSlider->setValue(0);
-                }
-                double freqd = (double)freq;
-                newFreq = (long long)(floor(freqd/pow(10,9-digit)+.5)*pow(10,9-digit));
-                freq = freq-newFreq;
-                if (isVFOa) {   //We right clicked on vfoA
-                    if(selectedVFO == 'A' || selectedVFO == 'S') {
-                        emit frequencyMoved(freq, 1);
-                    }
-                    else {
-                        writeA(newFreq);
-                    }
-                }
-//                else if(ui->pBtnSubRx->isChecked()) { //We right clicked on vfoB
-//qDebug()<<Q_FUNC_INFO<<": vfoB and subRx mode";
-//                }
-                else if(selectedVFO == 'B') {
-                        emit frequencyMoved(freq, 1);
-//qDebug()<<Q_FUNC_INFO<<": Line 187 ... vfoB, emit frequencyMoved(freq, 1) = "<<freq;
-                }
-                else {
-                        writeB(newFreq);
-//qDebug()<<Q_FUNC_INFO<<": vfoB, writeA(myStr.toInt()) = "<<freq;
-                }
-            }
+        else {
+            writeA(newFreq);
         }
-    }   //If event not right button or getDigit = 9, fall thru to here with no processing.
-}
-
-int vfo::getDigit(int x, int y)
-{
-    static const int idx[] = {64,87,107,137,159,178,207,226,241,257}; //These are the LHS of each digit of the frequency.
-    int digit;
-
-    if ((y < 12 || y > 84) || (x <64 || x > 257)) {
-            digit = 9; //digit will = 9 if outside x or y dial display range.
+    }
+    else if(selectedVFO == 'B') {
+        emit frequencyMoved(freq, 1);
     }
     else {
-        for (digit = 0; idx[digit] != 257; digit++) {  // we exit this loop with digit at the wheeled digit.
-            if ((x >= idx[digit])  && (x <= idx[digit + 1])) break;
-        } // digit will be 0 ... 9 if inside x range or 9 if under or over range.
-
-     //   if (y < 12 || y > 84) digit = 9; //digit will = 9 if outside x or y dial display range.
-        if (y > 48 && y < 85) digit = digit + 10; //10 to 18 signifies vfoB
+        writeB(newFreq);
     }
-    return digit; //0 ... 8 = vfoA; 9 = mouse pointer is outside x or y range; 10 ... 18 = vfoB.
 }
 
-void vfo::wheelEvent(QWheelEvent *event)
+
+// Mouse wheel on a digit: step the frequency by one in that digit.
+void vfo::digitWheel(int digit, int angleDeltaY)
 {
-    QString str;
     long long x;
-    int digit;
     int direction = -1;
     bool isVfoA = true;
     static const int mult[9] = {100000000,10000000,1000000,100000,10000,1000,100,10,1};
 
-    digit = getDigit(event->position().x(), event->position().y());
-    if (digit != 9) {  // getDigit returns 9 if click was outside display area so we just fall through.
-        if (event->angleDelta().y() < 0) direction = 1;  // x becomes pos or neg depending on wheel rotation.
-        if (digit > 9) { // getDigit returns 10 ... 18 if we clicked on vfoB
-            digit = digit - 10; // so convert to 1 ... 8.
-            isVfoA = false;
+    if (angleDeltaY < 0) direction = 1;  // x becomes pos or neg depending on wheel rotation.
+    if (digit > 9) { // 10 ... 18 is vfoB
+        digit = digit - 10; // so convert to 0 ... 8.
+        isVfoA = false;
+    }
+    x = mult[digit]*direction;
+    if(isVfoA) {    //If true we scrolled on vfoA
+        if(selectedVFO == 'A' || selectedVFO == 'S') {
+            emit frequencyMoved(x, 1);
         }
-        x = mult[digit]*direction;
-        if(isVfoA) {    //If true we scrolled on vfoA
-//qDebug()<<Q_FUNC_INFO<<"The value of x = "<<", & readA() = "<<readA();
-            if(selectedVFO == 'A' || selectedVFO == 'S') {
-                emit frequencyMoved(x, 1);
-            }
-            else {
-                writeA(readA() - x);
-            }
+        else {
+            writeA(readA() - x);
         }
-        else {  //We scrolled on vfoB
-//qDebug()<<Q_FUNC_INFO<<"The value of x = "<< x<<", & readB() = "<<readB();
-            if(selectedVFO == 'B') {
-                emit frequencyMoved(x, 1);
-            }
-            else {
-                writeB(readB() - x);
-            }
+    }
+    else {  //We scrolled on vfoB
+        if(selectedVFO == 'B') {
+            emit frequencyMoved(x, 1);
         }
-    }  //We fall through to here without processing the wheel if getDigit returns 9.
+        else {
+            writeB(readB() - x);
+        }
+    }
 }
 
+
+// Tuning knob (Front Panel layout): detents > 0 tune up by the hot-key step.
+void vfo::knobTurned(int detents)
+{
+    emit frequencyMoved(-detents * vfohotstep, 1);
+}
+
+
+// Step of the knob and the arrow hot keys: 1 Hz ... 1 MHz, cycling.
+void vfo::nextStep(void)
+{
+    vfohotkey("StepUp");
+}
+
+
+QString vfo::stepText(void) const
+{
+    if (vfohotstep >= 1000000) return QString("%1 MHz").arg(vfohotstep / 1000000);
+    if (vfohotstep >= 1000) return QString("%1 kHz").arg(vfohotstep / 1000);
+    return QString("%1 Hz").arg(vfohotstep);
+}
 
 
 void vfo::writeA(long long freq)
@@ -572,7 +659,7 @@ void vfo::setStepMark()
         ui->m6->show();
         break;
     }
-    return;
+    emit stepChanged(stepText());
 }
 
 void vfo::refocus()
@@ -582,36 +669,30 @@ void vfo::refocus()
 
 void vfo::setVfoBtnColour()
 {
-    switch(selectedVFO) {
-        case 'A':
-        if(ptt) {
-            ui->pBtnvfoA->setStyleSheet("background-color: rgb(255, 0, 0)"); //Red
-            ui->pBtnvfoB->setStyleSheet("background-color: normal");
-        } else {
-            ui->pBtnvfoA->setStyleSheet("background-color: rgb(85, 255, 0)"); //Green
-            ui->pBtnvfoB->setStyleSheet("background-color: normal");
-        }
-            break;
-        case 'B':
-        if(ptt) {
-            ui->pBtnvfoB->setStyleSheet("background-color: rgb(255, 0, 0)"); //Red
-            ui->pBtnvfoA->setStyleSheet("background-color: normal");
-        } else {
-            ui->pBtnvfoB->setStyleSheet("background-color: rgb(85, 255, 0)"); //Green
-            ui->pBtnvfoA->setStyleSheet("background-color: normal");
-        }
-            break;
-        case 'S':
-        if(ptt) {
-            ui->pBtnvfoA->setStyleSheet("background-color: normal"); //Gray
-            ui->pBtnvfoB->setStyleSheet("background-color: rgb(255, 0, 0)"); //Red
-        } else {
-            ui->pBtnvfoA->setStyleSheet("background-color: rgb(85, 255, 0)"); //Green
-            ui->pBtnvfoB->setStyleSheet("background-color: rgb(255, 155, 155)"); //Light Red
+    // "rx": the VFO in use, "tx": transmitting on it, "split": the transmit
+    // VFO of a split pair; the theme decides the colours
+    QString a = "", b = "";
+
+    switch (selectedVFO)
+    {
+    case 'A':
+        a = ptt ? "tx" : "rx";
+        break;
+    case 'B':
+        b = ptt ? "tx" : "rx";
+        break;
+    case 'S':
+        if (ptt)
+            b = "tx";
+        else
+        {
+            a = "rx";
+            b = "split";
         }
         break;
     }
-
+    setStyleProperty(ui->pBtnvfoA, "vfoState", a);
+    setStyleProperty(ui->pBtnvfoB, "vfoState", b);
 }
 
 void vfo::pttChange(bool pttState)
@@ -633,3 +714,24 @@ void vfo::pttChange(bool pttState)
     setVfoBtnColour();
 }
 
+
+VfoParts vfo::parts(void)
+{
+    VfoParts p;
+
+    p.display = ui->frame_2;
+    p.rowA = { ui->lbl_Amhz, ui->label, ui->lbl_Akhz, ui->label_2, ui->lbl_Ahz };
+    p.rowB = { ui->lbl_Bmhz, ui->label_3, ui->lbl_Bkhz, ui->label_4, ui->lbl_Bhz };
+    p.stepMarks = { ui->m0, ui->m1, ui->m2, ui->m3, ui->m4, ui->m5, ui->m6 };
+    p.vfoA = ui->pBtnvfoA; p.vfoB = ui->pBtnvfoB;
+    p.aToB = ui->pBtnAtoB; p.bToA = ui->pBtnBtoA; p.exch = ui->pBtnExch; p.rit = ui->pBtnRIT;
+    p.scanDn = ui->pBtnScanDn; p.scanUp = ui->pBtnScanUp;
+    p.up = ui->toolBtnUp; p.down = ui->toolBtnDn;
+    for (int id = 0; id <= 12; id++)
+        if (ui->btnGrpBand->button(id) != nullptr)
+            p.bands.append(ui->btnGrpBand->button(id));
+    p.selectedLabel = ui->label_6; p.ritValue = ui->label_5;
+    p.receiver = ui->receiverSelectCB; p.ritSlider = ui->hSlider;
+    p.lines = { ui->line, ui->line_2 };
+    return p;
+}

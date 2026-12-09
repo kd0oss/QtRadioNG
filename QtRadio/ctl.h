@@ -34,6 +34,20 @@ namespace Ui {
     class Ctl;
 }
 
+class QPushButton;
+class QSlider;
+class QLabel;
+
+// The control panel's widgets, for layouts that arrange them differently
+struct CtlParts
+{
+    QPushButton *mox, *master, *mute;
+    QSlider *audio, *speaker;           // audio stream gain, speaker gain
+    QLabel *audioLabel, *speakerLabel;
+    QProgressBar *level;
+    QWidget *buttonBox;                 // the box that held MOX and Main
+};
+
 class Ctl : public QFrame
 {
     Q_OBJECT
@@ -47,6 +61,7 @@ public:
     int spkGain;
     void loadSettings(QSettings* settings);
     void saveSettings(QSettings* settings);
+    CtlParts parts(void);
 
     QProgressBar *micBar;
 

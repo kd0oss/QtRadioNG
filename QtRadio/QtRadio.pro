@@ -1,11 +1,13 @@
 #-------------------------------------------------
 #
 # Project created by QtCreator 2010-07-05T10:00:09
-# QtRadioNG requires QT 6
+#
+# QtRadio requires Qt 6.
+#
 #-------------------------------------------------
 
 lessThan(QT_MAJOR_VERSION, 6): error("QtRadio requires Qt 6 (found $$QT_VERSION)")
- 
+
 QT       += core gui widgets network multimedia
 
 #KD0NUZ OSX Homebrew includes/libs
@@ -34,6 +36,9 @@ SOURCES += main.cpp\
     FrequencyInfo.cpp \
     Frequency.cpp \
     Meter.cpp \
+    Theme.cpp \
+    TuneKnob.cpp \
+    UIFrontPanel.cpp \
     Bandscope.cpp \
     About.cpp \
     Buffer.cpp \
@@ -81,6 +86,8 @@ HEADERS  += \
     FrequencyInfo.h \
     Frequency.h \
     Meter.h \
+    Theme.h \
+    TuneKnob.h \
     Bandscope.h \
     About.h \
     Buffer.h \
@@ -124,3 +131,6 @@ FORMS    += \
     radiosdialog.ui
 
 LIBS += -lsamplerate -lgomp
+
+# selectable themes (View > Theme): style sheets built in as resources
+RESOURCES += themes/themes.qrc

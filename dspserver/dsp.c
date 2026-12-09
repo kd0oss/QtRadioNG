@@ -303,6 +303,21 @@ void wb_destroy_analyzer(int8_t stream)
 } // end wb_destroy_analyzer
 
 
+/* Release an RX or TX attach on the radio (DETACH), as a client would before
+ * closing.  QtRadio closes without sending DETACH, so the radio keeps the
+ * receiver and the next ATTACH RX fails with "Receiver in use". */
+void dsp_detach_rx_stream(int stream)
+{
+    if (rfstream[stream].spectrum.type == BS)   /* bandscope entries have no radio attach */
+        return;
+    unsigned char command[64];
+    command[0] = DETACH;
+    command[1] = (unsigned char)rfstream_local_id[stream];
+    hwSendStarCommand(stream, command, 2);
+    fprintf(stderr, "** Rf stream %d detached on client close. **\n", stream);
+}
+
+
 /* Called with bufferevent_semaphore held (command_errorcb). */
 /* Close a stream's WDSP channel and analyzer.  The spectrum timer and the
  * IQ / TX threads use them, under spectrum_semaphore and iq_semaphore: take
@@ -337,6 +352,7 @@ void shutdown_client_rfstreams(struct _client_entry *current_item)
             sem_post(&iq_semaphore);
 
             current_item->rfstream_enabled[i] = false;
+            dsp_detach_rx_stream(i);
             dsp_close_stream_channel(i);
 
             if (active_receivers == 0 && active_transmitters == 0)
@@ -354,7 +370,7 @@ void shutdown_wideband_rfstreams(struct _client_entry *item)
         if (item->rfstream_enabled[i] && rfstream[i].spectrum.type == BS)
         {
             rfstream[i].enabled = false;
-            DestroyAnalyzer(WIDEBAND_CHANNEL-rfstream[i].radio.radio_id);
+            wb_destroy_analyzer(i);   /* uses the stream's own analyzer channel (dsp_channel) */
             if (widebandBuffer[rfstream[i].radio.radio_id] != NULL)
             {
                 free(widebandBuffer[rfstream[i].radio.radio_id]);
@@ -416,7 +432,8 @@ void dsp_mox_off(int8_t stream)
     SetChannelState(rfstream[stream].dsp_channel, 0, 1);
     for (int i=0;i<MAX_RFSTREAMS;i++)
     {
-        if (rfstream[i].radio.radio_id == radio_id && rfstream[i].enabled && !rfstream[i].isTX)
+        if (rfstream[i].radio.radio_id == radio_id && rfstream[i].enabled && !rfstream[i].isTX
+            && rfstream[i].spectrum.type != BS)  /* bandscope entries have no WDSP channel */
             SetChannelState(rfstream[i].dsp_channel, 1, 0);
     }
 } // end dsp_mox_off
@@ -1358,6 +1375,8 @@ char *dsp_command(struct _client_entry *current_item, unsigned char *message)
         case SETFREQ:
             hwSetFrequency(stream, atoll((const char*)(message+2)));
             fprintf(stderr, "Set frequency: %lld\n", atoll((const char*)(message+2)));
+            if (!rfstream[stream].isTX)
+                plugin_set_frequency(stream, atoll((const char*)(message+2)));
             break;
 
         case SETMODE:
@@ -1746,18 +1765,26 @@ char *dsp_command(struct _client_entry *current_item, unsigned char *message)
 
         case SETNB:
             SetEXTANBRun(rfstream[stream].dsp_channel, message[2]);
-            bUseNB = message[1];
+            bUseNB = message[2];        // was message[1], the command byte: always on
             break;
 
         case SETNB2:
             SetEXTNOBRun(rfstream[stream].dsp_channel, message[2]);
-            bUseNB2 = message[1];
+            bUseNB2 = message[2];
             break;
 
         case SETNBVAL:
         {
-            double thresh;
-            sscanf((const char*)(message+2), "%lf", &thresh);
+            // Blanking threshold for NB and NB2, as a multiple of the average
+            // signal level. Below 1 every sample counts as an impulse and the
+            // blanker mutes the receiver (QtRadio used to send 0), so ignore it.
+            double thresh = 0.0;
+            if (sscanf((const char*)(message+2), "%lf", &thresh) != 1 || thresh < 1.0)
+            {
+                fprintf(stderr, "NB threshold %s ignored (must be 1 or more)\n", (const char*)(message+2));
+                break;
+            }
+            SetEXTANBThreshold(rfstream[stream].dsp_channel, thresh);
             SetEXTNOBThreshold(rfstream[stream].dsp_channel, thresh);
         }
             break;
@@ -1825,8 +1852,12 @@ char *dsp_command(struct _client_entry *current_item, unsigned char *message)
             SetInputSamplerate(rfstream[stream].dsp_channel, sample_rate);
             SetOutputSamplerate(rfstream[stream].dsp_channel, sample_rate);
             setSpeed(stream, sample_rate);
-            SetEXTANBSamplerate(rfstream[stream].dsp_channel, sample_rate);
-            SetEXTNOBSamplerate(rfstream[stream].dsp_channel, sample_rate);
+            /* the external ANB/NOB exist only on receive streams (see STARTXCVR) */
+            if (!rfstream[stream].isTX)
+            {
+                SetEXTANBSamplerate(rfstream[stream].dsp_channel, sample_rate);
+                SetEXTNOBSamplerate(rfstream[stream].dsp_channel, sample_rate);
+            }
             SetChannelState(rfstream[stream].dsp_channel, 1, 0);
         }
             break;
@@ -2002,7 +2033,8 @@ char *dsp_command(struct _client_entry *current_item, unsigned char *message)
             {
                 for (int i=0;i<MAX_RFSTREAMS;i++)
                 {
-                    if (rfstream[i].radio.radio_id == radio_id && rfstream[i].enabled && !rfstream[i].isTX)
+                    if (rfstream[i].radio.radio_id == radio_id && rfstream[i].enabled && !rfstream[i].isTX
+                        && rfstream[i].spectrum.type != BS)  /* bandscope entries have no WDSP channel */
                         SetChannelState(rfstream[i].dsp_channel, 0, 1);
                 }
                 SetChannelState(rfstream[stream].dsp_channel, 1, 0);
@@ -2024,4 +2056,3 @@ badcommand:
     sdr_log(SDR_LOG_INFO, "DSP_COM: invalid command: %d for Rf stream: %d\n", message[1], stream);
     return "ERROR";
 } // end dsp_command
-

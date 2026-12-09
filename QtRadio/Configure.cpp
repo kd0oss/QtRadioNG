@@ -147,7 +147,7 @@ Configure::Configure() {
 
     connect(widget.windowComboBox,&QComboBox::currentIndexChanged,this,&Configure::slotWindowType);
 
-//    connect(widget.nbThresholdSpinBox,SIGNAL(valueChanged(int)),this,SLOT(slotNbThresholdChanged(int)));
+    connect(widget.nbThresholdSpinBox,&QSpinBox::valueChanged,this,&Configure::slotNbThresholdChanged);
 //    connect(widget.sdromThresholdSpinBox,SIGNAL(valueChanged(int)),this,SLOT(slotSdromThresholdChanged(int)));
 
     connect(widget.addPushButton,&QPushButton::clicked,this,&Configure::slotXVTRAdd);
@@ -255,7 +255,7 @@ void Configure::loadSettings(QSettings* settings)
     if (settings->contains("device")) widget.audioDeviceComboBox->setCurrentIndex(settings->value("device").toInt());
  //   if (settings->contains("mic")) widget.MicComboBox->setCurrentIndex(settings->value("mic").toInt());
 //    if (settings->contains("encoding")) widget.encodingComboBox->setCurrentIndex(settings->value("encoding").toInt());
-//    if (settings->contains("micEncoding")) widget.MicEncodingComboBox->setCurrentIndex(settings->value("micEncoding").toInt());
+    if (settings->contains("micEncoding")) widget.MicEncodingComboBox->setCurrentIndex(settings->value("micEncoding").toInt());
     widget.spinBox_cwPitch->setValue(settings->value("cwPitch",600).toInt());
     settings->endGroup();
 
@@ -308,7 +308,7 @@ void Configure::loadSettings(QSettings* settings)
     settings->endGroup();
 
     settings->beginGroup("NB");
- //   if (settings->contains("threshold")) widget.nbThresholdSpinBox->setValue(settings->value("threshold").toInt());
+    if (settings->contains("threshold")) widget.nbThresholdSpinBox->setValue(settings->value("threshold").toInt());
     settings->endGroup();
 
     settings->beginGroup("SDROM");
@@ -394,7 +394,7 @@ void Configure::saveSettings(QSettings* settings) {
     settings->setValue("device",widget.audioDeviceComboBox->currentIndex());
   //  settings->setValue("encoding",widget.encodingComboBox->currentIndex());
     settings->setValue("mic",widget.MicComboBox->currentIndex());
-//    settings->setValue("micEncoding",widget.MicEncodingComboBox->currentIndex());
+    settings->setValue("micEncoding",widget.MicEncodingComboBox->currentIndex());
     settings->setValue("cwPitch",widget.spinBox_cwPitch->value());
     settings->endGroup();
 
@@ -447,7 +447,7 @@ void Configure::saveSettings(QSettings* settings) {
     settings->endGroup();
 
     settings->beginGroup("NB");
-//    settings->setValue("threshold",widget.nbThresholdSpinBox->value());
+    settings->setValue("threshold",widget.nbThresholdSpinBox->value());
     settings->endGroup();
 
     settings->beginGroup("SDROM");
@@ -621,7 +621,8 @@ void Configure::slotAnfLeakChanged(int leak) {
 }
 
 void Configure::slotNbThresholdChanged(int threshold) {
-//    emit nbThresholdChanged((double)widget.nbThresholdSpinBox->value()*0.165);
+    Q_UNUSED(threshold);
+    emit nbThresholdChanged(getNbThreshold());
 }
 
 void Configure::slotSdromThresholdChanged(int threshold) {
@@ -722,9 +723,11 @@ double Configure::getAnfLeak() {
     return (double)widget.anfLeakSpinBox->value()*0.001;
 }
 
+// NB / NB2 blanking threshold (multiple of the average level) from the
+// Threshold box: 30, the default, gives about 5. This used to return 0,
+// which made NB2 blank every sample and mute the receiver.
 double Configure::getNbThreshold() {
- //   return (double)widget.nbThresholdSpinBox->value()*0.165;
-    return 0.0f;
+    return (double)widget.nbThresholdSpinBox->value()*0.165;
 }
 
 

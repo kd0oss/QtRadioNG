@@ -67,5 +67,6 @@ bool plugin_tail_done(int8_t stream);
 struct bufferevent;
 void plugin_send_list(struct bufferevent *bev);
 void plugin_client_setting(int8_t stream, int plugin_id, const char *text);
+void plugin_set_frequency(int8_t stream, long long freq);
 
 #endif // DSPSERVER_PLUGIN_H

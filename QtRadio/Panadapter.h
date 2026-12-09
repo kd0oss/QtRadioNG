@@ -217,6 +217,8 @@ public:
 class TxPanadapter: public QGraphicsView
 {
     Q_OBJECT
+public slots:
+    void applyTheme(void);      // redraw in the current theme's colours
 public:
     TxPanadapter();
     TxPanadapter(QWidget*& widget);
@@ -225,6 +227,8 @@ public:
     SpectrumConnection *connection;  // KD0OSS
     TxPanadapterScene *txpanadapterScene;  // KD0OSS
     int splitViewBoundary; // KD0OSS
+    int txDbmLines = 0;   // this instance's dB scale items (was a static shared by every TX view)
+    int txFreqLines = 0;  // this instance's frequency scale items
 
 //    void setObjectName(QString name);
 //    void setGeometry(QRect rect);
@@ -318,6 +322,8 @@ public:
 class Panadapter: public QGraphicsView
 {
     Q_OBJECT
+public slots:
+    void applyTheme(void);      // redraw in the current theme's colours
 public:
     Panadapter();
 //    Panadapter(QWidget* widget);

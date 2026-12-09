@@ -98,6 +98,7 @@ void AudioInput::get_audioinput_devices(QComboBox* comboBox)
 
     m_audioInfo = new AudioInfo(m_format, this);
     connect(m_audioInfo, &AudioInfo::update, this, &AudioInput::slotMicUpdated);
+    setMicGain(m_gainDb);
     m_audioInfo->start();
     m_audioInput->start(m_audioInfo);
 
@@ -177,6 +178,7 @@ void AudioInput::select_audio(QAudioDevice info, int rate, int channels)
 
     m_audioInfo  = new AudioInfo(m_format, this);
     connect(m_audioInfo,&AudioInfo::update,this,&AudioInput::slotMicUpdated);
+    setMicGain(m_gainDb);
     m_audioInfo->start();
     m_audioInput->start(m_audioInfo);
 
@@ -230,6 +232,14 @@ void AudioInput::slotMicUpdated(QQueue<qint16>* queue)
     emit mic_update_level(m_audioInfo->level());
     emit mic_send_audio(queue);
 }
+
+
+void AudioInput::setMicGain(int db)
+{
+    m_gainDb = qBound(MIC_GAIN_MIN_DB, db, MIC_GAIN_MAX_DB);
+    if (m_audioInfo != NULL)
+        m_audioInfo->setGain(powf(10.0f, m_gainDb / 20.0f));
+} // end setMicGain
 
 
 int AudioInput::getMicEncoding()
@@ -411,6 +421,12 @@ qint64 AudioInfo::writeData(const char *data, qint64 len)
  //   fflush(stdout);
     return len;
 }
+
+
+void AudioInfo::setGain(float linear)
+{
+    m_volume = 0.5f * linear;       // 0.5: the leveller's output at 0 dB, as before
+} // end setGain
 
 
 // process_audio() based on code from DSD https://github.com/szechyjs/dsd

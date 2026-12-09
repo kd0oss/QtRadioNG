@@ -44,6 +44,37 @@ else()
     message(WARNING "m17_plugin not built: needs libm17 (https://github.com/M17-Project/libm17) and Codec 2 (libcodec2-dev)")
 endif()
 
+# RADE V2 (FreeDV Radio Autoencoder), receive only for now.  Needs the C port
+# (freedv/rade_c) built in RADE_C_BUILD: its librade.a and the Opus it built
+# (libopus.a, with the dnn/celt headers).  Skipped when they are not there.
+set(RADE_C_BUILD "" CACHE PATH "build directory of freedv/rade_c (for librade and Opus)")
+if(RADE_C_BUILD)
+    find_library(RADE_LIB rade PATHS "${RADE_C_BUILD}/src" NO_DEFAULT_PATH)
+    find_library(OPUS_LIB opus PATHS "${RADE_C_BUILD}/build_opus-prefix/src/build_opus/.libs" NO_DEFAULT_PATH)
+    find_path(RADE_API_INCLUDE rade_api.h PATHS "${RADE_C_BUILD}/../src" NO_DEFAULT_PATH)
+    find_path(OPUS_DNN_INCLUDE fargan.h PATHS "${RADE_C_BUILD}/build_opus-prefix/src/build_opus/dnn" NO_DEFAULT_PATH)
+endif()
+if(RADE_LIB AND OPUS_LIB AND RADE_API_INCLUDE AND OPUS_DNN_INCLUDE)
+    add_executable(rade_plugin rade/rade.c rade/reporter.c)
+    target_compile_options(rade_plugin PRIVATE -Wall -Wextra -Wno-cpp)
+    # FreeDV Reporter needs OpenSSL; without it the plugin runs with reporting off
+    find_package(OpenSSL QUIET)
+    if(OPENSSL_FOUND)
+        target_link_libraries(rade_plugin PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+    else()
+        target_compile_definitions(rade_plugin PRIVATE REPORTER_NO_TLS)
+        message(WARNING "rade_plugin: FreeDV Reporter not built (needs OpenSSL)")
+    endif()
+    target_include_directories(rade_plugin PRIVATE "${RADE_API_INCLUDE}" "${OPUS_DNN_INCLUDE}"
+        "${RADE_C_BUILD}/build_opus-prefix/src/build_opus/celt"
+        "${RADE_C_BUILD}/build_opus-prefix/src/build_opus/include"
+        "${RADE_C_BUILD}/build_opus-prefix/src/build_opus")
+    target_link_libraries(rade_plugin PRIVATE plugin_client "${RADE_LIB}" "${OPUS_LIB}" m)
+    install(TARGETS rade_plugin RUNTIME DESTINATION bin)
+else()
+    message(STATUS "rade_plugin not built: set RADE_C_BUILD to a built freedv/rade_c tree")
+endif()
+
 # Tests.  test_m17 checks m17_plugin alone against the M17 Project's
 # reference m17-coder-sym / m17-decoder-sym (M17_Implementations, SP5WWP)
 # and Codec 2's c2enc / c2dec.  The end-to-end tests run a whole system

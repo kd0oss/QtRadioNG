@@ -65,6 +65,8 @@ private:
     double  spanStart;      // frequency at the left edge, Hz
     double  spanWidth;      // frequency span of the window, Hz
     double  markerHz;       // receiver frequency, < 0 for none
+    int     requested;      // points asked of dspserver (it needs 512 or more)
+    int     requestWidth(void) const;
 };
 
 #endif // BANDSCOPE_H

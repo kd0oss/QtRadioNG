@@ -164,6 +164,83 @@ void setStopIQIssued(int val)
 } // end setStopIQIssued
 
 
+/* DEBUG: RX_AUDIO_DUMP=file keeps receiver 0's audio, as sent to the client
+   (left channel, 16-bit), in a WAV file at the audio rate */
+static FILE *rxdump_fp = NULL;
+static long rxdump_n = 0;
+static bool rxdump_tried = false;
+
+static void rxdump_put32(unsigned char *p, unsigned int v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+    p[2] = (unsigned char)(v >> 16);
+    p[3] = (unsigned char)(v >> 24);
+}
+
+static void rxdump_put16(unsigned char *p, unsigned int v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+}
+
+static void rxdump_header(FILE *f, long n, int rate)
+{
+    unsigned char h[44];
+
+    memcpy(h, "RIFF", 4);
+    rxdump_put32(h + 4, 36u + (unsigned int)(n * 2));
+    memcpy(h + 8, "WAVEfmt ", 8);
+    rxdump_put32(h + 16, 16);
+    rxdump_put16(h + 20, 1);                 /* PCM */
+    rxdump_put16(h + 22, 1);                 /* mono */
+    rxdump_put32(h + 24, (unsigned int)rate);
+    rxdump_put32(h + 28, (unsigned int)rate * 2);
+    rxdump_put16(h + 32, 2);
+    rxdump_put16(h + 34, 16);
+    memcpy(h + 36, "data", 4);
+    rxdump_put32(h + 40, (unsigned int)(n * 2));
+    fseek(f, 0, SEEK_SET);
+    fwrite(h, 1, sizeof(h), f);
+    fseek(f, 0, SEEK_END);
+    fflush(f);
+}
+
+static void rxdump_block(int ch, const float *out, long n)
+{
+    int rate = audiostream_conf.samplerate;
+    long k;
+
+    if (ch != 0)
+        return;
+    if (!rxdump_tried)
+    {
+        const char *e;
+        rxdump_tried = true;
+        e = getenv("RX_AUDIO_DUMP");
+        if (e)
+        {
+            rxdump_fp = fopen(e, "wb");
+            if (rxdump_fp)
+                rxdump_header(rxdump_fp, 0, rate);
+        }
+        fprintf(stderr, "rx audio dump: %s  rate %d\n", rxdump_fp ? "on" : "off", rate);
+    }
+    if (rxdump_fp == NULL || n <= 0)
+        return;
+    for (k = 0; k < n; k++)
+    {
+        double v = (double)out[k * 2] * 32767.0;
+        short s;
+        if (v > 32767.0)  v = 32767.0;
+        if (v < -32768.0) v = -32768.0;
+        s = (short)(v < 0 ? v - 0.5 : v + 0.5);
+        fwrite(&s, sizeof(s), 1, rxdump_fp);
+    }
+    rxdump_n += n;
+    rxdump_header(rxdump_fp, rxdump_n, rate);
+}
+
 void* iq_thread(void* stream)
 {
     int ch = (intptr_t)stream;
@@ -319,6 +396,7 @@ void* iq_thread(void* stream)
             else
             {
           //      fprintf(stderr, "Frames 2: %ld\n", data.output_frames_gen);
+                rxdump_block(ch, data.data_out, data.output_frames_gen);
                 for (int i=0; i < data.output_frames_gen; i++)
                 {
                     left_rx_sample = (short)(data.data_out[i*2]*32767.0);
@@ -606,7 +684,11 @@ int make_connection(short int stream)
                 if (token != NULL)
                 {
                     result = 1;
-                    sampleRate = 48000; //////////atoi(token);
+                    /* use the rate the radio is running at: a reconnecting client may not
+                     * send SETSAMPLERATE again, and the radio keeps its rate between sessions */
+                    sampleRate = atoi(token);
+                    if (sampleRate <= 0)
+                        sampleRate = 48000;
                     fprintf(stderr, "connect: sampleRate=%d\n", sampleRate);
                     setSpeed(stream, sampleRate);
                 }
@@ -1458,5 +1540,3 @@ int hw_get_manifest(int connection)
     free(xml);
     return 0;
 } // end hw_get_manifest
-
-

@@ -192,9 +192,6 @@
    <property name="toolTip">
     <string>Mic/Audio Level</string>
    </property>
-   <property name="styleSheet">
-    <string notr="true">color: qlineargradient(spread:pad, x1:0, y1:0.011, x2:1, y2:0, stop:0.432432 rgba(60, 192, 56, 255), stop:0.897297 rgba(255, 0, 72, 255));</string>
-   </property>
    <property name="value">
     <number>8</number>
    </property>

@@ -165,3 +165,16 @@ void Ctl::setAudioMute(bool muted)
     ui->audioSlider->setEnabled(!muted);
     ui->SpkrAudioSlider->setEnabled(!muted);
 } // end setAudioMute
+
+
+CtlParts Ctl::parts(void)
+{
+    CtlParts p;
+
+    p.mox = ui->btnMox; p.master = ui->btnMaster; p.mute = ui->btnMute;
+    p.audio = ui->audioSlider; p.speaker = ui->SpkrAudioSlider;
+    p.audioLabel = ui->label_2; p.speakerLabel = ui->label_3;
+    p.level = ui->audioLevelBar;
+    p.buttonBox = ui->widget;
+    return p;
+}

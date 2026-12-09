@@ -143,31 +143,38 @@ void Filters::selectFilters(FiltersBase* filters)
     emit filtersChanged(index, oldFilters, currentFilters);
 }
 
+int Filters::selected(void) const
+{
+    return chosen.value(currentFilters, currentFilters->getSelected());
+}
+
 void Filters::selectFilter(int f)
 {
-    int previousFilter=currentFilters->getSelected();
-    currentFilters->selectFilter(f);
+    if (f < 0 || f >= MAX_FILTERS)
+        return;
+    int previousFilter=selected();
+    chosen[currentFilters]=f;
     emit filterChanged(index, previousFilter,f);
 }
 
 int Filters:: getFilter()
 {
-    return currentFilters->getSelected();
+    return selected();
 }
 
 int Filters::getLow()
 {
-    return currentFilters->getLow();
+    return currentFilters->filters[selected()].getLow();
 }
 
 int Filters::getHigh()
 {
-    return currentFilters->getHigh();
+    return currentFilters->filters[selected()].getHigh();
 }
 
 QString Filters::getText()
 {
-    return currentFilters->getText();
+    return currentFilters->filters[selected()].getText();
 }
 
 /********************************************************/

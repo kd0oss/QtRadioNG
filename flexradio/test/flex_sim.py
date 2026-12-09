@@ -32,6 +32,7 @@ def vita_header(ptype, has_class, trailer, count, words):
 class FlexSim:
     def __init__(self, carriers=None, model="FLEX-6600", serial="1234-5678-6600-0001",
                  discovery_to=("127.0.0.1", 4992), rfgain=(0, 20, 10), scale=1.0, big_endian=False,
+                 accept_udpport=False,
                  pan_reply="0x40000000,0x42000000"):
         self.carriers = carriers or [(14.2001e6, 0.5)]
         self.model, self.serial = model, serial
@@ -42,6 +43,9 @@ class FlexSim:
         self.pan_reply = pan_reply
         self.handle = 0x1234ABCD
         self.udp_port = None
+        self.accept_udpport = accept_udpport
+        self.vita_dest = None      # learned from the client's one-byte UDP registration
+        self.keepalives = 0        # one-byte VITA keepalives to port 4993
         self.client_ip = None
         self.pan = {}              # pan settings
         self.stream = None         # {"id", "channel", "rate"}
@@ -66,16 +70,57 @@ class FlexSim:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         count = 0
         while not self.stop.is_set():
+            # A real radio broadcasts plain ASCII key=value text, not VITA-49.
             text = (f"discovery_protocol_version=3.0.0.2 model={self.model} serial={self.serial} "
                     f"version=3.9.19.0 nickname=SimFlex callsign=N0CALL ip=127.0.0.1 port=4992 "
                     f"status=Available").encode()
-            text += b"\0" * (4 - len(text) % 4)
-            words = 7 + len(text) // 4
-            hdr = struct.pack(">IIIIIII", vita_header(3, True, False, count, words), 0x800,
-                              OUI, (0x534C << 16) | 0xFFFF, 0, 0, 0)
-            s.sendto(hdr + text, self.discovery_to)
+            s.sendto(text, self.discovery_to)
             count += 1
             self.stop.wait(1.0)
+
+    def _open_registration(self):
+        # Bound only once the client has finished discovery (its discovery socket
+        # is closed by then), so the two never share UDP port 4992.
+        r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        r.settimeout(0.5)
+        try:
+            r.bind(("127.0.0.1", 4992))
+        except OSError:
+            r.close()
+            return
+        threading.Thread(target=self._registration, args=(r,), daemon=True).start()
+        k = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        k.settimeout(0.5)
+        try:
+            k.bind(("127.0.0.1", 4993))
+        except OSError:
+            k.close()
+            return
+        threading.Thread(target=self._keepalive_listen, args=(k,), daemon=True).start()
+
+    def _keepalive_listen(self, k):
+        while not self.stop.is_set():
+            try:
+                data, _ = k.recvfrom(64)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if len(data) == 1:
+                self.keepalives += 1
+        k.close()
+
+    def _registration(self, r):
+        while not self.stop.is_set():
+            try:
+                data, addr = r.recvfrom(64)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if len(data) == 1:          # the one-byte registration, not discovery text
+                self.vita_dest = addr
+        r.close()
 
     # --------------------------------------------------------------------- API
     def _status(self, conn, text):
@@ -119,7 +164,12 @@ class FlexSim:
             else:
                 self.xmit = int(words[1])
         elif cmd.startswith("client udpport"):
-            self.udp_port = int(words[2])
+            # Some firmware refuses this command ("not supported"); the client
+            # must then register its VITA socket with a UDP datagram instead.
+            if self.accept_udpport:
+                self.udp_port = int(words[2])
+            else:
+                code, msg = 0x50001000, "command not supported"
         elif cmd == "client gui" or cmd.startswith("client gui "):
             msg = "7A2E5C5E-0000-4000-8000-000000000001"
         elif cmd.startswith("display panafall create") or cmd.startswith("display pan create"):
@@ -204,6 +254,7 @@ class FlexSim:
             except socket.timeout:
                 continue
             self.client_ip = addr[0]
+            self._open_registration()
             conn.sendall(f"V3.9.19.0\nH{self.handle:08X}\n".encode())
             buf = b""
             conn.settimeout(0.5)
@@ -237,8 +288,8 @@ class FlexSim:
         phase = np.zeros(len(self.carriers))
         t_next = time.monotonic()
         while not self.stop.is_set():
-            st, port = self.stream, self.udp_port
-            if st is None or port is None or not self.pan:
+            st, dest = self.stream, self.vita_dest
+            if st is None or dest is None or not self.pan:
                 time.sleep(0.01)
                 t_next = time.monotonic()
                 continue
@@ -258,7 +309,7 @@ class FlexSim:
             words = 7 + len(payload) // 4 + 1          # with a trailer
             hdr = struct.pack(">IIIIIII", vita_header(1, True, True, count, words), st["id"],
                               OUI, (0x534C << 16) | PCC_IQ[rate], 0, 0, count)
-            s.sendto(hdr + payload + b"\0\0\0\0", ("127.0.0.1", port))
+            s.sendto(hdr + payload + b"\0\0\0\0", dest)
             count += 1
             self.packets_sent += 1
             if count % 10 == 0:
@@ -268,7 +319,7 @@ class FlexSim:
                 pairs = struct.pack(">HhHhHh", 1, -100 * 128, 9, dbm(fwd), 10, dbm(ref))
                 meter = struct.pack(">IIIIIII", vita_header(3, True, False, count, 7 + len(pairs) // 4), 0x00000700,
                                     OUI, (0x534C << 16) | 0x8002, 0, 0, 0) + pairs
-                s.sendto(meter, ("127.0.0.1", port))
+                s.sendto(meter, dest)
             t_next += n / rate
             delay = t_next - time.monotonic()
             if delay > 0:
@@ -330,7 +381,7 @@ class FlexSim:
 
 
 if __name__ == "__main__":
-    sim = FlexSim().start()
+    sim = FlexSim(carriers=[(14.2001e6, 0.5)]).start()
     print("simulated FLEX running; Ctrl-C to stop")
     try:
         while True:

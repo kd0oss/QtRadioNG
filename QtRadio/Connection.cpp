@@ -50,6 +50,7 @@
 #include "../plugins/include/plugin_protocol.h"
 #include "radiosdialog.h"
 #include <QDebug>
+//#include <QRegExp>
 
 ServerConnection::ServerConnection()
 {
@@ -371,7 +372,11 @@ void ServerConnection::cmdSocketData()
                 QString m = tmp[1].split(";").at(5);
                 long long newf = f.toLongLong();
                 int newmode = m.toInt();
-                emit slaveSetFreq(newf);
+                // dspserver adds the stream the answer is for (field 12);
+                // without it (older dspserver) it is for the selected receiver
+                QStringList fields = tmp[1].split(";");
+                int stream = fields.size() > 12 ? fields.at(12).toInt() : -1;
+                emit slaveSetFreq(newf, stream);
 
                 emit printStatusBar(" .. Info. ");    //added by gvj
                 lastFreq = newf;
@@ -653,7 +658,7 @@ void Connection::socketData()
                                         int zoom = z.toInt();
                                         int left = l.toInt();
                                         int right = r.toInt();
-                                        emit slaveSetFreq(newf);
+                                        emit slaveSetFreq(newf, -1);
                                         emit slaveSetFilter(left, right);
                                         emit slaveSetZoom(zoom);
                                         if (newmode != lastMode)

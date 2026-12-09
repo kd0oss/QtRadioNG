@@ -37,7 +37,7 @@ MOVE          = mv -f
 TAR           = tar -cf
 COMPRESS      = gzip -9f
 DISTNAME      = QtRadio1.0.0
-DISTDIR = /opt4/QtRadioNG/QtRadio/.tmp/QtRadio1.0.0
+DISTDIR = /opt3/QtRadioNG/QtRadio/.tmp/QtRadio1.0.0
 LINK          = g++
 LFLAGS        = -Wl,-O1 -Wl,-rpath-link,/usr/lib/x86_64-linux-gnu
 LIBS          = $(SUBLIBS) -L/usr/local/lib -lsamplerate -lgomp /usr/lib/x86_64-linux-gnu/libQt6Widgets.so /usr/lib/x86_64-linux-gnu/libQt6Multimedia.so /usr/lib/x86_64-linux-gnu/libQt6Gui.so /usr/lib/x86_64-linux-gnu/libGLX.so /usr/lib/x86_64-linux-gnu/libOpenGL.so /usr/lib/x86_64-linux-gnu/libQt6Network.so /usr/lib/x86_64-linux-gnu/libQt6Core.so -lpthread -lGLX -lOpenGL   
@@ -65,6 +65,9 @@ SOURCES       = main.cpp \
 		FrequencyInfo.cpp \
 		Frequency.cpp \
 		Meter.cpp \
+		Theme.cpp \
+		TuneKnob.cpp \
+		UIFrontPanel.cpp \
 		Bandscope.cpp \
 		About.cpp \
 		Buffer.cpp \
@@ -91,7 +94,8 @@ SOURCES       = main.cpp \
 		EqualizerDialog.cpp \
 		Panadapter.cpp \
 		hermesframe.cpp \
-		radiosdialog.cpp moc_hackrfoneframe.cpp \
+		radiosdialog.cpp qrc_themes.cpp \
+		moc_hackrfoneframe.cpp \
 		moc_flexframe.cpp \
 		moc_pluginframe.cpp \
 		moc_pluginregistry.cpp \
@@ -104,6 +108,8 @@ SOURCES       = main.cpp \
 		moc_BandStackEntry.cpp \
 		moc_Band.cpp \
 		moc_Audio.cpp \
+		moc_Theme.cpp \
+		moc_TuneKnob.cpp \
 		moc_Bandscope.cpp \
 		moc_About.cpp \
 		moc_Bookmark.cpp \
@@ -137,6 +143,9 @@ OBJECTS       = main.o \
 		FrequencyInfo.o \
 		Frequency.o \
 		Meter.o \
+		Theme.o \
+		TuneKnob.o \
+		UIFrontPanel.o \
 		Bandscope.o \
 		About.o \
 		Buffer.o \
@@ -164,6 +173,7 @@ OBJECTS       = main.o \
 		Panadapter.o \
 		hermesframe.o \
 		radiosdialog.o \
+		qrc_themes.o \
 		moc_hackrfoneframe.o \
 		moc_flexframe.o \
 		moc_pluginframe.o \
@@ -177,6 +187,8 @@ OBJECTS       = main.o \
 		moc_BandStackEntry.o \
 		moc_Band.o \
 		moc_Audio.o \
+		moc_Theme.o \
+		moc_TuneKnob.o \
 		moc_Bandscope.o \
 		moc_About.o \
 		moc_Bookmark.o \
@@ -257,7 +269,6 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/spec_pre.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/qt_config.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/spec_post.prf \
-		.qmake.stash \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/exclusive_builds.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/toolchain.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/default_pre.prf \
@@ -295,6 +306,8 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/spec_pre.prf \
 		FrequencyInfo.h \
 		Frequency.h \
 		Meter.h \
+		Theme.h \
+		TuneKnob.h \
 		Bandscope.h \
 		About.h \
 		Buffer.h \
@@ -330,6 +343,9 @@ DIST          = /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/spec_pre.prf \
 		FrequencyInfo.cpp \
 		Frequency.cpp \
 		Meter.cpp \
+		Theme.cpp \
+		TuneKnob.cpp \
+		UIFrontPanel.cpp \
 		Bandscope.cpp \
 		About.cpp \
 		Buffer.cpp \
@@ -428,7 +444,6 @@ Makefile: QtRadio.pro /usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/qt_config.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/spec_post.prf \
-		.qmake.stash \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/exclusive_builds.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/toolchain.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/default_pre.prf \
@@ -450,6 +465,7 @@ Makefile: QtRadio.pro /usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/yacc.prf \
 		/usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/lex.prf \
 		QtRadio.pro \
+		themes/themes.qrc \
 		/usr/lib/x86_64-linux-gnu/libQt6Widgets.prl \
 		/usr/lib/x86_64-linux-gnu/libQt6Multimedia.prl \
 		/usr/lib/x86_64-linux-gnu/libQt6Gui.prl \
@@ -516,7 +532,6 @@ Makefile: QtRadio.pro /usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/qt_config.prf:
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf:
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/spec_post.prf:
-.qmake.stash:
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/exclusive_builds.prf:
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/toolchain.prf:
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/default_pre.prf:
@@ -538,6 +553,7 @@ Makefile: QtRadio.pro /usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++/qmake.conf
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/yacc.prf:
 /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/lex.prf:
 QtRadio.pro:
+themes/themes.qrc:
 /usr/lib/x86_64-linux-gnu/libQt6Widgets.prl:
 /usr/lib/x86_64-linux-gnu/libQt6Multimedia.prl:
 /usr/lib/x86_64-linux-gnu/libQt6Gui.prl:
@@ -557,9 +573,10 @@ dist: distdir FORCE
 distdir: FORCE
 	@test -d $(DISTDIR) || mkdir -p $(DISTDIR)
 	$(COPY_FILE) --parents $(DIST) $(DISTDIR)/
+	$(COPY_FILE) --parents themes/themes.qrc $(DISTDIR)/
 	$(COPY_FILE) --parents /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/data/dummy.cpp $(DISTDIR)/
-	$(COPY_FILE) --parents hackrfoneframe.h flexframe.h pluginframe.h pluginregistry.h sdr1000frame.h UI.h Mode.h Filters.h Connection.h Configure.h BandStackEntry.h Band.h Audio.h BandLimit.h FrequencyInfo.h Frequency.h Meter.h Bandscope.h About.h Buffer.h Bookmark.h BookmarkDialog.h BookmarksEditDialog.h Xvtr.h XvtrEntry.h Bookmarks.h KeypadDialog.h smeter.h rigctl.h vfo.h ctl.h Audioinput.h servers.h G711A.h cusdr_queue.h calc.h EqualizerDialog.h Panadapter.h hermesframe.h radiosdialog.h $(DISTDIR)/
-	$(COPY_FILE) --parents main.cpp UI.cpp Mode.cpp Filters.cpp Connection.cpp Configure.cpp BandStackEntry.cpp Band.cpp Audio.cpp BandLimit.cpp FrequencyInfo.cpp Frequency.cpp Meter.cpp Bandscope.cpp About.cpp Buffer.cpp Bookmark.cpp BookmarkDialog.cpp BookmarksEditDialog.cpp Xvtr.cpp XvtrEntry.cpp Bookmarks.cpp KeypadDialog.cpp hackrfoneframe.cpp flexframe.cpp pluginframe.cpp pluginregistry.cpp sdr1000frame.cpp smeter.cpp rigctl.cpp vfo.cpp ctl.cpp Audioinput.cpp servers.cpp G711A.cpp calc.cpp EqualizerDialog.cpp Panadapter.cpp hermesframe.cpp radiosdialog.cpp $(DISTDIR)/
+	$(COPY_FILE) --parents hackrfoneframe.h flexframe.h pluginframe.h pluginregistry.h sdr1000frame.h UI.h Mode.h Filters.h Connection.h Configure.h BandStackEntry.h Band.h Audio.h BandLimit.h FrequencyInfo.h Frequency.h Meter.h Theme.h TuneKnob.h Bandscope.h About.h Buffer.h Bookmark.h BookmarkDialog.h BookmarksEditDialog.h Xvtr.h XvtrEntry.h Bookmarks.h KeypadDialog.h smeter.h rigctl.h vfo.h ctl.h Audioinput.h servers.h G711A.h cusdr_queue.h calc.h EqualizerDialog.h Panadapter.h hermesframe.h radiosdialog.h $(DISTDIR)/
+	$(COPY_FILE) --parents main.cpp UI.cpp Mode.cpp Filters.cpp Connection.cpp Configure.cpp BandStackEntry.cpp Band.cpp Audio.cpp BandLimit.cpp FrequencyInfo.cpp Frequency.cpp Meter.cpp Theme.cpp TuneKnob.cpp UIFrontPanel.cpp Bandscope.cpp About.cpp Buffer.cpp Bookmark.cpp BookmarkDialog.cpp BookmarksEditDialog.cpp Xvtr.cpp XvtrEntry.cpp Bookmarks.cpp KeypadDialog.cpp hackrfoneframe.cpp flexframe.cpp pluginframe.cpp pluginregistry.cpp sdr1000frame.cpp smeter.cpp rigctl.cpp vfo.cpp ctl.cpp Audioinput.cpp servers.cpp G711A.cpp calc.cpp EqualizerDialog.cpp Panadapter.cpp hermesframe.cpp radiosdialog.cpp $(DISTDIR)/
 	$(COPY_FILE) --parents hackrfoneframe.ui flexframe.ui sdr1000frame.ui UI.ui Configure.ui Bandscope.ui About.ui Bookmark.ui BookmarksEditDialog.ui KeypadDialog.ui vfo.ui ctl.ui servers.ui EqualizerDialog.ui hermesframe.ui radiosdialog.ui $(DISTDIR)/
 
 
@@ -584,17 +601,26 @@ check: first
 
 benchmark: first
 
-compiler_rcc_make_all:
+compiler_rcc_make_all: qrc_themes.cpp
 compiler_rcc_clean:
+	-$(DEL_FILE) qrc_themes.cpp
+qrc_themes.cpp: themes/themes.qrc \
+		/usr/lib/qt6/libexec/rcc \
+		themes/night.qss \
+		themes/workspace.qss \
+		themes/frontpanel.qss \
+		themes/classic.qss
+	/usr/lib/qt6/libexec/rcc -name themes themes/themes.qrc -o qrc_themes.cpp
+
 compiler_moc_predefs_make_all: moc_predefs.h
 compiler_moc_predefs_clean:
 	-$(DEL_FILE) moc_predefs.h
 moc_predefs.h: /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/data/dummy.cpp
 	g++ -pipe -fopenmp -O2 -Wall -Wextra -Wno-unused-parameter -dM -E -o moc_predefs.h /usr/lib/x86_64-linux-gnu/qt6/mkspecs/features/data/dummy.cpp
 
-compiler_moc_header_make_all: moc_hackrfoneframe.cpp moc_flexframe.cpp moc_pluginframe.cpp moc_pluginregistry.cpp moc_sdr1000frame.cpp moc_UI.cpp moc_Mode.cpp moc_Filters.cpp moc_Connection.cpp moc_Configure.cpp moc_BandStackEntry.cpp moc_Band.cpp moc_Audio.cpp moc_Bandscope.cpp moc_About.cpp moc_Bookmark.cpp moc_BookmarkDialog.cpp moc_BookmarksEditDialog.cpp moc_Xvtr.cpp moc_Bookmarks.cpp moc_KeypadDialog.cpp moc_smeter.cpp moc_rigctl.cpp moc_vfo.cpp moc_ctl.cpp moc_Audioinput.cpp moc_servers.cpp moc_G711A.cpp moc_calc.cpp moc_EqualizerDialog.cpp moc_Panadapter.cpp moc_hermesframe.cpp moc_radiosdialog.cpp
+compiler_moc_header_make_all: moc_hackrfoneframe.cpp moc_flexframe.cpp moc_pluginframe.cpp moc_pluginregistry.cpp moc_sdr1000frame.cpp moc_UI.cpp moc_Mode.cpp moc_Filters.cpp moc_Connection.cpp moc_Configure.cpp moc_BandStackEntry.cpp moc_Band.cpp moc_Audio.cpp moc_Theme.cpp moc_TuneKnob.cpp moc_Bandscope.cpp moc_About.cpp moc_Bookmark.cpp moc_BookmarkDialog.cpp moc_BookmarksEditDialog.cpp moc_Xvtr.cpp moc_Bookmarks.cpp moc_KeypadDialog.cpp moc_smeter.cpp moc_rigctl.cpp moc_vfo.cpp moc_ctl.cpp moc_Audioinput.cpp moc_servers.cpp moc_G711A.cpp moc_calc.cpp moc_EqualizerDialog.cpp moc_Panadapter.cpp moc_hermesframe.cpp moc_radiosdialog.cpp
 compiler_moc_header_clean:
-	-$(DEL_FILE) moc_hackrfoneframe.cpp moc_flexframe.cpp moc_pluginframe.cpp moc_pluginregistry.cpp moc_sdr1000frame.cpp moc_UI.cpp moc_Mode.cpp moc_Filters.cpp moc_Connection.cpp moc_Configure.cpp moc_BandStackEntry.cpp moc_Band.cpp moc_Audio.cpp moc_Bandscope.cpp moc_About.cpp moc_Bookmark.cpp moc_BookmarkDialog.cpp moc_BookmarksEditDialog.cpp moc_Xvtr.cpp moc_Bookmarks.cpp moc_KeypadDialog.cpp moc_smeter.cpp moc_rigctl.cpp moc_vfo.cpp moc_ctl.cpp moc_Audioinput.cpp moc_servers.cpp moc_G711A.cpp moc_calc.cpp moc_EqualizerDialog.cpp moc_Panadapter.cpp moc_hermesframe.cpp moc_radiosdialog.cpp
+	-$(DEL_FILE) moc_hackrfoneframe.cpp moc_flexframe.cpp moc_pluginframe.cpp moc_pluginregistry.cpp moc_sdr1000frame.cpp moc_UI.cpp moc_Mode.cpp moc_Filters.cpp moc_Connection.cpp moc_Configure.cpp moc_BandStackEntry.cpp moc_Band.cpp moc_Audio.cpp moc_Theme.cpp moc_TuneKnob.cpp moc_Bandscope.cpp moc_About.cpp moc_Bookmark.cpp moc_BookmarkDialog.cpp moc_BookmarksEditDialog.cpp moc_Xvtr.cpp moc_Bookmarks.cpp moc_KeypadDialog.cpp moc_smeter.cpp moc_rigctl.cpp moc_vfo.cpp moc_ctl.cpp moc_Audioinput.cpp moc_servers.cpp moc_G711A.cpp moc_calc.cpp moc_EqualizerDialog.cpp moc_Panadapter.cpp moc_hermesframe.cpp moc_radiosdialog.cpp
 moc_hackrfoneframe.cpp: hackrfoneframe.h \
 		UI.h \
 		ui_UI.h \
@@ -633,7 +659,7 @@ moc_hackrfoneframe.cpp: hackrfoneframe.h \
 		pluginframe.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include hackrfoneframe.h -o moc_hackrfoneframe.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include hackrfoneframe.h -o moc_hackrfoneframe.cpp
 
 moc_flexframe.cpp: flexframe.h \
 		UI.h \
@@ -673,18 +699,18 @@ moc_flexframe.cpp: flexframe.h \
 		pluginframe.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include flexframe.h -o moc_flexframe.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include flexframe.h -o moc_flexframe.cpp
 
 moc_pluginframe.cpp: pluginframe.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include pluginframe.h -o moc_pluginframe.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include pluginframe.h -o moc_pluginframe.cpp
 
 moc_pluginregistry.cpp: pluginregistry.h \
 		Filters.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include pluginregistry.h -o moc_pluginregistry.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include pluginregistry.h -o moc_pluginregistry.cpp
 
 moc_sdr1000frame.cpp: sdr1000frame.h \
 		UI.h \
@@ -724,7 +750,7 @@ moc_sdr1000frame.cpp: sdr1000frame.h \
 		pluginframe.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include sdr1000frame.h -o moc_sdr1000frame.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include sdr1000frame.h -o moc_sdr1000frame.cpp
 
 moc_UI.cpp: UI.h \
 		ui_UI.h \
@@ -763,24 +789,24 @@ moc_UI.cpp: UI.h \
 		pluginframe.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include UI.h -o moc_UI.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include UI.h -o moc_UI.cpp
 
 moc_Mode.cpp: Mode.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Mode.h -o moc_Mode.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Mode.h -o moc_Mode.cpp
 
 moc_Filters.cpp: Filters.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Filters.h -o moc_Filters.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Filters.h -o moc_Filters.cpp
 
 moc_Connection.cpp: Connection.h \
 		Buffer.h \
 		../common.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Connection.h -o moc_Connection.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Connection.h -o moc_Connection.cpp
 
 moc_Configure.cpp: Configure.h \
 		ui_Configure.h \
@@ -792,26 +818,36 @@ moc_Configure.cpp: Configure.h \
 		Audioinput.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Configure.h -o moc_Configure.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Configure.h -o moc_Configure.cpp
 
 moc_BandStackEntry.cpp: BandStackEntry.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include BandStackEntry.h -o moc_BandStackEntry.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include BandStackEntry.h -o moc_BandStackEntry.cpp
 
 moc_Band.cpp: Band.h \
 		BandStackEntry.h \
 		BandLimit.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Band.h -o moc_Band.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Band.h -o moc_Band.cpp
 
 moc_Audio.cpp: Audio.h \
 		G711A.h \
 		cusdr_queue.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Audio.h -o moc_Audio.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Audio.h -o moc_Audio.cpp
+
+moc_Theme.cpp: Theme.h \
+		moc_predefs.h \
+		/usr/lib/qt6/libexec/moc
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Theme.h -o moc_Theme.cpp
+
+moc_TuneKnob.cpp: TuneKnob.h \
+		moc_predefs.h \
+		/usr/lib/qt6/libexec/moc
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include TuneKnob.h -o moc_TuneKnob.cpp
 
 moc_Bandscope.cpp: Bandscope.h \
 		Connection.h \
@@ -819,58 +855,58 @@ moc_Bandscope.cpp: Bandscope.h \
 		../common.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Bandscope.h -o moc_Bandscope.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Bandscope.h -o moc_Bandscope.cpp
 
 moc_About.cpp: About.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include About.h -o moc_About.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include About.h -o moc_About.cpp
 
 moc_Bookmark.cpp: Bookmark.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Bookmark.h -o moc_Bookmark.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Bookmark.h -o moc_Bookmark.cpp
 
 moc_BookmarkDialog.cpp: BookmarkDialog.h \
 		ui_Bookmark.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include BookmarkDialog.h -o moc_BookmarkDialog.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include BookmarkDialog.h -o moc_BookmarkDialog.cpp
 
 moc_BookmarksEditDialog.cpp: BookmarksEditDialog.h \
 		Bookmark.h \
 		Bookmarks.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include BookmarksEditDialog.h -o moc_BookmarksEditDialog.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include BookmarksEditDialog.h -o moc_BookmarksEditDialog.cpp
 
 moc_Xvtr.cpp: Xvtr.h \
 		XvtrEntry.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Xvtr.h -o moc_Xvtr.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Xvtr.h -o moc_Xvtr.cpp
 
 moc_Bookmarks.cpp: Bookmarks.h \
 		Bookmark.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Bookmarks.h -o moc_Bookmarks.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Bookmarks.h -o moc_Bookmarks.cpp
 
 moc_KeypadDialog.cpp: KeypadDialog.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include KeypadDialog.h -o moc_KeypadDialog.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include KeypadDialog.h -o moc_KeypadDialog.cpp
 
 moc_smeter.cpp: smeter.h \
 		Meter.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include smeter.h -o moc_smeter.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include smeter.h -o moc_smeter.cpp
 
 moc_rigctl.cpp: rigctl.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include rigctl.h -o moc_rigctl.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include rigctl.h -o moc_rigctl.cpp
 
 moc_vfo.cpp: vfo.h \
 		Band.h \
@@ -878,32 +914,32 @@ moc_vfo.cpp: vfo.h \
 		BandLimit.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include vfo.h -o moc_vfo.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include vfo.h -o moc_vfo.cpp
 
 moc_ctl.cpp: ctl.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include ctl.h -o moc_ctl.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include ctl.h -o moc_ctl.cpp
 
 moc_Audioinput.cpp: Audioinput.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Audioinput.h -o moc_Audioinput.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Audioinput.h -o moc_Audioinput.cpp
 
 moc_servers.cpp: servers.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include servers.h -o moc_servers.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include servers.h -o moc_servers.cpp
 
 moc_G711A.cpp: G711A.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include G711A.h -o moc_G711A.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include G711A.h -o moc_G711A.cpp
 
 moc_calc.cpp: calc.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include calc.h -o moc_calc.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include calc.h -o moc_calc.cpp
 
 moc_EqualizerDialog.cpp: EqualizerDialog.h \
 		Connection.h \
@@ -911,7 +947,7 @@ moc_EqualizerDialog.cpp: EqualizerDialog.h \
 		../common.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include EqualizerDialog.h -o moc_EqualizerDialog.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include EqualizerDialog.h -o moc_EqualizerDialog.cpp
 
 moc_Panadapter.cpp: Panadapter.h \
 		Meter.h \
@@ -920,7 +956,7 @@ moc_Panadapter.cpp: Panadapter.h \
 		../common.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Panadapter.h -o moc_Panadapter.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include Panadapter.h -o moc_Panadapter.cpp
 
 moc_hermesframe.cpp: hermesframe.h \
 		UI.h \
@@ -961,7 +997,7 @@ moc_hermesframe.cpp: hermesframe.h \
 		../hpsdr/hermes.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include hermesframe.h -o moc_hermesframe.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include hermesframe.h -o moc_hermesframe.cpp
 
 moc_radiosdialog.cpp: radiosdialog.h \
 		Connection.h \
@@ -969,7 +1005,7 @@ moc_radiosdialog.cpp: radiosdialog.h \
 		../common.h \
 		moc_predefs.h \
 		/usr/lib/qt6/libexec/moc
-	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt4/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt4/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include radiosdialog.h -o moc_radiosdialog.cpp
+	/usr/lib/qt6/libexec/moc $(DEFINES) --include /opt3/QtRadioNG/QtRadio/moc_predefs.h -I/usr/lib/x86_64-linux-gnu/qt6/mkspecs/linux-g++ -I/opt3/QtRadioNG/QtRadio -I/usr/local/include -I/usr/include/x86_64-linux-gnu/qt6 -I/usr/include/x86_64-linux-gnu/qt6/QtWidgets -I/usr/include/x86_64-linux-gnu/qt6/QtMultimedia -I/usr/include/x86_64-linux-gnu/qt6/QtGui -I/usr/include/x86_64-linux-gnu/qt6/QtNetwork -I/usr/include/x86_64-linux-gnu/qt6/QtCore -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/include/c++/15/backward -I/usr/lib/gcc/x86_64-linux-gnu/15/include -I/usr/local/include -I/usr/include/x86_64-linux-gnu -I/usr/include radiosdialog.h -o moc_radiosdialog.cpp
 
 compiler_moc_objc_header_make_all:
 compiler_moc_objc_header_clean:
@@ -1055,7 +1091,7 @@ compiler_yacc_impl_make_all:
 compiler_yacc_impl_clean:
 compiler_lex_make_all:
 compiler_lex_clean:
-compiler_clean: compiler_moc_predefs_clean compiler_moc_header_clean compiler_uic_clean 
+compiler_clean: compiler_rcc_clean compiler_moc_predefs_clean compiler_moc_header_clean compiler_uic_clean 
 
 ####### Compile
 
@@ -1139,7 +1175,8 @@ UI.o: UI.cpp UI.h \
 		../hpsdr/hermes.h \
 		sdr1000frame.h \
 		hackrfoneframe.h \
-		flexframe.h
+		flexframe.h \
+		Theme.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o UI.o UI.cpp
 
 Mode.o: Mode.cpp Mode.h \
@@ -1197,8 +1234,56 @@ Frequency.o: Frequency.cpp Frequency.h \
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o Frequency.o Frequency.cpp
 
 Meter.o: Meter.cpp Meter.h \
-		calc.h
+		calc.h \
+		Theme.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o Meter.o Meter.cpp
+
+Theme.o: Theme.cpp Theme.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o Theme.o Theme.cpp
+
+TuneKnob.o: TuneKnob.cpp TuneKnob.h \
+		Theme.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o TuneKnob.o TuneKnob.cpp
+
+UIFrontPanel.o: UIFrontPanel.cpp UI.h \
+		ui_UI.h \
+		servers.h \
+		About.h \
+		Configure.h \
+		ui_Configure.h \
+		Audio.h \
+		G711A.h \
+		cusdr_queue.h \
+		Xvtr.h \
+		XvtrEntry.h \
+		Audioinput.h \
+		Connection.h \
+		Buffer.h \
+		../common.h \
+		Panadapter.h \
+		Meter.h \
+		Band.h \
+		BandStackEntry.h \
+		BandLimit.h \
+		Mode.h \
+		Filters.h \
+		Bandscope.h \
+		BookmarkDialog.h \
+		ui_Bookmark.h \
+		Bookmark.h \
+		Bookmarks.h \
+		BookmarksEditDialog.h \
+		KeypadDialog.h \
+		vfo.h \
+		rigctl.h \
+		ctl.h \
+		EqualizerDialog.h \
+		pluginregistry.h \
+		pluginframe.h \
+		TuneKnob.h \
+		Theme.h \
+		hackrfoneframe.h
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o UIFrontPanel.o UIFrontPanel.cpp
 
 Bandscope.o: Bandscope.cpp Bandscope.h \
 		Connection.h \
@@ -1236,7 +1321,11 @@ XvtrEntry.o: XvtrEntry.cpp XvtrEntry.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o XvtrEntry.o XvtrEntry.cpp
 
 Bookmarks.o: Bookmarks.cpp Bookmarks.h \
-		Bookmark.h
+		Bookmark.h \
+		Band.h \
+		BandStackEntry.h \
+		BandLimit.h \
+		Mode.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o Bookmarks.o Bookmarks.cpp
 
 KeypadDialog.o: KeypadDialog.cpp KeypadDialog.h \
@@ -1372,6 +1461,7 @@ sdr1000frame.o: sdr1000frame.cpp sdr1000frame.h \
 
 smeter.o: smeter.cpp smeter.h \
 		Meter.h \
+		Theme.h \
 		Panadapter.h \
 		Connection.h \
 		Buffer.h \
@@ -1541,7 +1631,8 @@ EqualizerDialog.o: EqualizerDialog.cpp EqualizerDialog.h \
 		pluginframe.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o EqualizerDialog.o EqualizerDialog.cpp
 
-Panadapter.o: Panadapter.cpp Panadapter.h \
+Panadapter.o: Panadapter.cpp Theme.h \
+		Panadapter.h \
 		Meter.h \
 		Connection.h \
 		Buffer.h \
@@ -1595,6 +1686,9 @@ radiosdialog.o: radiosdialog.cpp radiosdialog.h \
 		ui_radiosdialog.h
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o radiosdialog.o radiosdialog.cpp
 
+qrc_themes.o: qrc_themes.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o qrc_themes.o qrc_themes.cpp
+
 moc_hackrfoneframe.o: moc_hackrfoneframe.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o moc_hackrfoneframe.o moc_hackrfoneframe.cpp
 
@@ -1633,6 +1727,12 @@ moc_Band.o: moc_Band.cpp
 
 moc_Audio.o: moc_Audio.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o moc_Audio.o moc_Audio.cpp
+
+moc_Theme.o: moc_Theme.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o moc_Theme.o moc_Theme.cpp
+
+moc_TuneKnob.o: moc_TuneKnob.cpp 
+	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o moc_TuneKnob.o moc_TuneKnob.cpp
 
 moc_Bandscope.o: moc_Bandscope.cpp 
 	$(CXX) -c $(CXXFLAGS) $(INCPATH) -o moc_Bandscope.o moc_Bandscope.cpp

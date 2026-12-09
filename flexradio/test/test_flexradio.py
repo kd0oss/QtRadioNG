@@ -186,7 +186,9 @@ def test_tx(conn, sim):
         check(sim.tx_packets == n0, f"{mode}: DAX TX stops with MOX off")
 
     check(not sim.tx_bad, f"DAX TX packets well formed {sim.tx_bad[:3]}")
-    check(sim.tx_src_ports == {sim.udp_port}, f"DAX TX sent from the client UDP port {sim.tx_src_ports} {sim.udp_port}")
+    check(sim.keepalives > 0, f"VITA keepalive datagrams to port 4993 {sim.keepalives}")
+    check(sim.vita_dest is not None and sim.tx_src_ports == {sim.vita_dest[1]},
+          f"DAX TX sent from the registered VITA socket {sim.tx_src_ports} {sim.vita_dest}")
     check(command(conn, 1, DETACH, b"\0") == b"OK", "DETACH transmitter")
     time.sleep(0.2)
     check(sim.tx_stream is None and sim.transmit.get("dax") == "0", "radio: dax_tx stream removed, dax=0")
@@ -229,7 +231,8 @@ def run(exe, scale, pan_reply, tx=True):
     xml = xml.decode().rstrip("\0")
     check("<radio_type>flex6000</radio_type>" in xml and "<name>FLEX-6600</name>" in xml and
           "<supported_transmitters>1</supported_transmitters>" in xml, "manifest")
-    check(sim.udp_port is not None and sim.stream is not None, "radio: client udpport set and DAX IQ stream created")
+    check(sim.vita_dest is not None and sim.stream is not None,
+          "radio: VITA socket registered by UDP datagram and DAX IQ stream created")
     check(any(c.startswith("client gui") for c in sim.commands), "radio: registered as a GUI client")
 
     check(command(conn, 0, STARTRADIO, b"\0") == b"OK", "STARTRADIO")

@@ -112,6 +112,7 @@ public:
     int8_t           selectedIndex;       // receiver selected in the UI, if it is one of this radio's
     int8_t           currentTxRfstream;
     int8_t           activeReceivers;
+    QString bandGroup(int index) const;   // settings group of a receiver's band memories
     int8_t           txrxPair[2];
     double           currentPwr;
     long             sampleRate[MAX_RECEIVERS];
@@ -175,7 +176,7 @@ public slots:
     void waterfallHighChanged(int8_t, int high);
     void waterfallLowChanged(int8_t, int low);
     void waterfallAutomaticChanged(int8_t, bool state);
-    void enableBandscope(SpectrumConnection*, bool);
+    void enableBandscope(SpectrumConnection*, bool, QWidget *host = nullptr);   // host: built in (Front Panel), else a window
     void frequencyMoved(int8_t, int increment,int step);
     void sendCommand(QByteArray);
     void closeBandScope(void);
@@ -202,6 +203,11 @@ private:
 
 }; // end Radio
 
+
+class QToolButton;
+class QSlider;
+class QHBoxLayout;
+class QLabel;
 
 class UI : public QMainWindow {
     Q_OBJECT
@@ -399,7 +405,7 @@ public slots:
     void pttChange(int caller, bool ptt);
     void printStatusBar(QString message);
     void slaveSetMode(int newmode);
-    void slaveSetFrequency(long long freq);
+    void slaveSetFrequency(long long freq, int stream);
     void slaveSetFilter(int l, int r);
     void slaveSetZoom(int z);
     void fpsChanged(int fps);
@@ -425,6 +431,25 @@ signals:
 protected:
 //    void paintEvent(QPaintEvent*);
     void resizeEvent(QResizeEvent *);
+
+private:
+    void sendRxGain(int8_t stream, int g);
+    void buildThemeMenu(void);
+    void applyFrontPanelLayout(void);       // UIFrontPanel.cpp
+    void updateFrontPanelPluginModes(void);
+    QString activeLayout;                   // "classic" or "frontpanel"
+    QLabel *fpStatus = nullptr;             // Front Panel LCD status line
+    QHBoxLayout *fpModeRow = nullptr;       // Front Panel mode buttons
+    QWidget *fpModeStrip = nullptr;
+    QList<QToolButton *> fpPluginButtons;
+    void fpMicGainChanged(int db);          // QtRadio's mic gain (Front Panel MIC)
+    void fpUnfoldRadioPanel(QWidget *panel);    // a radio's tabbed panel, pages side by side
+    void fpShowBandscope(void);             // built-in bandscope for the connected radio
+    QWidget *fpBandscopeArea = nullptr;     // Front Panel: where the bandscope goes
+    QLabel *fpBandscopeNote = nullptr;      // shown while there is no bandscope
+    QSlider *fpMicSlider = nullptr;         // Front Panel mic gain, dB
+
+    QLabel *fpMicValue = nullptr;
 
 private slots:
     void on_zoomSpectrumSlider_sliderMoved(int position);
@@ -488,6 +513,11 @@ private:
     int viewZoomLevel;
 
     BookmarkDialog bookmarkDialog;
+    // the selected VFO's settings, captured when 'Bookmark this frequency' is chosen
+    long long bookmarkFrequency = 0;
+    int bookmarkBand = 0;
+    int bookmarkMode = 0;
+    int bookmarkFilter = 0;
     BookmarksEditDialog* bookmarksEditDialog;
 
     Bookmarks bookmarks;

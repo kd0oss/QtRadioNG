@@ -9,8 +9,13 @@
  *   MOCK_HACKRF_DC     DC offset in LSB                default 8
  *   MOCK_HACKRF_FM     "freq_hz:amplitude:deviation_hz:tone_hz"  one FM station,
  *                      e.g. "98100000:50:68000:1000" (off by default)
- *   MOCK_HACKRF_TX_CAPTURE  file to write 2^21 transmitted samples to (int8 IQ),
- *                      taken 1 s after transmit starts
+ *   MOCK_HACKRF_FMFILE "path:rate"  modulation of the FM station from a file of
+ *                      float32 frequency deviations in Hz at rate (looped), in
+ *                      place of the tone, e.g. a digital voice signal
+ *   MOCK_HACKRF_PPM    reference crystal error in ppm (LO and sample clock), default 0
+ *   MOCK_HACKRF_TX_CAPTURE  "file[:start_s[:length_s]]" file to write transmitted
+ *                      samples to (int8 IQ): by default 2^21 samples taken 1 s
+ *                      after transmit starts
  */
 
 #include <stdio.h>
@@ -44,6 +49,7 @@ static double tone_freq[MAX_TONES];
 static double tone_amp[MAX_TONES];
 static int    ntones = 0;
 static double dc_offset = 8.0;
+static double xtal_error = 0.0;       // fraction, from MOCK_HACKRF_PPM
 static double fm_freq = 0.0, fm_amp = 0.0, fm_dev = 0.0, fm_tone = 0.0;
 static float *fm_file = NULL;           // MOCK_HACKRF_FMFILE
 static long   fm_file_len = 0;
@@ -96,6 +102,8 @@ static void load_signal(void)
             }
         }
     }
+    if (getenv("MOCK_HACKRF_PPM") != NULL)
+        xtal_error = atof(getenv("MOCK_HACKRF_PPM")) * 1e-6;
     if (getenv("MOCK_HACKRF_DC") != NULL)
         dc_offset = atof(getenv("MOCK_HACKRF_DC"));
     fprintf(stderr, "mock_hackrf: %d tones, DC %.1f\n", ntones, dc_offset);
@@ -124,8 +132,11 @@ static void *stream_thread(void *arg)
         size_t n = TRANSFER_BYTES / 2;
         double complex step[MAX_TONES];
 
+        // a reference off by xtal_error scales both the LO and the sample clock
+        double lo_actual = (double)lo * (1.0 + xtal_error);
+        double rate_actual = (double)rate * (1.0 + xtal_error);
         for (int t = 0; t < ntones; t++)
-            step[t] = cexp(I * 2.0 * M_PI * (tone_freq[t] - (double)lo) / (double)rate);
+            step[t] = cexp(I * 2.0 * M_PI * (tone_freq[t] - lo_actual) / rate_actual);
         double complex fm_mod_step = cexp(I * 2.0 * M_PI * fm_tone / (double)rate);
         double fm_offset = fm_freq - (double)lo;
         double fm_scale = 4294967296.0 / (double)rate;

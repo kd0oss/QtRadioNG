@@ -87,9 +87,9 @@ public:
     void setSpectrumLow(int l);
     void setWaterfallHigh(int h);
     void setWaterfallLow(int l);
-    void loadSettings(QSettings* settings);
-    void readSettings(QSettings* settings);
-    void writeSettings(QSettings* settings);
+    void loadSettings(QSettings* settings, const QString &group = "Band");
+    void writeSettings(QSettings* settings, const QString &group);   // band memories, as loadSettings reads them
+    bool hasSavedBand(void) const { return savedBand; }
     void memCopy(int target, bool direction);
     BandLimit getBandLimits(long long min, long long max);
 
@@ -99,6 +99,7 @@ signals:
 
 private:
     int currentBand;
+    bool savedBand = false;     // currentBand came from the settings
     int currentStack;
     int workingStack;
     int8_t index;

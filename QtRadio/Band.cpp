@@ -40,10 +40,11 @@ Band::~Band() {
     
 }
 
-void Band::loadSettings(QSettings* settings) {
+void Band::loadSettings(QSettings* settings, const QString &group) {
     long long limitMin,limitMax;
 
-    settings->beginGroup("Band");
+    settings->beginGroup(group);
+    savedBand=settings->contains("currentBand");
     currentBand=settings->value("currentBand",BAND_40).toInt();
 //    currentStack=settings->value("currentStack",0).toInt();
     // Quick memory number 1
@@ -615,6 +616,32 @@ void Band::initBand(int8_t idx, int8_t ch, int b) {
     channel = ch;
     currentBand=b;
     emit bandChanged(index, channel, currentBand, currentBand);
+}
+
+// Band memories (entries per band as loadSettings reads them) and the current
+// band, under the given settings group.
+void Band::writeSettings(QSettings* settings, const QString &group) {
+    static const int entries[BAND_LAST] = { 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5 };
+
+    settings->beginGroup(group);
+    settings->setValue("currentBand", currentBand);
+    for (int b = 0; b < BAND_LAST; b++)
+    {
+        for (int k = 0; k < entries[b]; k++)
+        {
+            QString n = QString(".%1.%2").arg(b).arg(k);
+            BandStackEntry &e = bandstack[b][k];
+            settings->setValue("frequency" + n, e.getFrequency());
+            settings->setValue("mode" + n, e.getMode());
+            settings->setValue("filter" + n, e.getFilter());
+            settings->setValue("spectrumHigh" + n, e.getSpectrumHigh());
+            settings->setValue("spectrumLow" + n, e.getSpectrumLow());
+            settings->setValue("waterfallHigh" + n, e.getWaterfallHigh());
+            settings->setValue("waterfallLow" + n, e.getWaterfallLow());
+            settings->setValue("info" + n, e.getInfo());
+        }
+    }
+    settings->endGroup();
 }
 
 int Band::getBand() {

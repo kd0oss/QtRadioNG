@@ -76,6 +76,26 @@ def mic_speech(sock, pcm8k, stop):
             time.sleep(d)
 
 
+def envelope_match(ref, y, hop=160):
+    """best correlation of 20 ms loudness envelopes (dB) over lags; y may be a
+    segment of ref (the capture starts after key-up)"""
+    def env(x):
+        n = len(x) // hop
+        return 10 * np.log10(np.mean(x[: n * hop].reshape(n, hop) ** 2, axis=1) + 1e-8)
+    er, ey = env(ref), env(y)
+    if len(ey) < 10:
+        return 0.0
+    best = -1.0
+    for lag in range(-len(ey) + 10, len(er) - 10):
+        a = er[max(0, lag): lag + len(ey)]
+        b = ey[max(0, -lag): max(0, -lag) + len(a)]
+        if len(a) < 50:
+            continue
+        c = np.corrcoef(a, b)[0, 1]
+        best = max(best, c)
+    return float(best)
+
+
 def demod_capture(path):
     raw = np.fromfile(path, dtype=np.int8).astype(float)
     x = (raw[0::2] + 1j * raw[1::2]) / 127.0
@@ -160,8 +180,11 @@ def run(ref, period, decoder):
     c.send(0, SETSR, b"192000")
     c.send(1, SETFREQ, str(FREQ).encode())
     c.send(0, STARCOMMAND, bytes([SETTXVGAGAIN]) + b"20")
-    c.send(0, SETENCODING, bytes([1, 1]))
     c.send(0, STARTAUDIO, b"800,48000,1,0,0")
+    # as QtRadio does, SETENCODING after STARTAUDIO: dspserver ignores
+    # STARTAUDIO's arguments and resets both encodings to A-law, and it decodes
+    # the mic by this setting, not by the packet type (mic_speech sends PCM)
+    c.send(0, SETENCODING, bytes([1, 1]))
     c.send(0, ENABLEAUDIO, bytes([1]))
     c.send(0, SETRXOUTGAIN, b"50")
     a = socket.create_connection(("127.0.0.1", 8010))
@@ -220,6 +243,13 @@ def run(ref, period, decoder):
               "callsigns and CAN from the panel settings (from the LICH)")
         metas = {bytes.fromhex(l.split("META:")[1].split()[0]) for l in lsf if "META:" in l}
         check(metas == set(m.meta_text_blocks(TX_TEXT.encode())), f"META text blocks on the air: {len(metas)}")
+        # the voice itself: Codec 2 does not keep the waveform, so compare the
+        # loudness envelope of the decoded payload with the mic audio's
+        pld = b"".join(bytes.fromhex(l.split("PLD:")[1].split()[0]) for l in fns if "PLD:" in l)
+        y = np.frombuffer(m.c2("c2dec", pld), dtype="<i2").astype(float) / 32768.0 if pld else np.zeros(1)
+        corr = envelope_match(pcm.astype(float) / 32768.0, y)
+        print(f"  decoded on-air voice against the mic audio: loudness envelope correlation {corr:.3f}")
+        check(corr > 0.8, "the transmitted voice is the mic audio (Codec 2 payload decoded)")
         nums = [int(l[4:8], 16) & 0x7FFF for l in fns]
         check(all(b - a == 1 for a, b in zip(nums, nums[1:])), "frame numbers consecutive (no gaps or repeats)")
     a.close()

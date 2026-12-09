@@ -228,10 +228,6 @@
             <italic>true</italic>
            </font>
           </property>
-          <property name="styleSheet">
-           <string notr="true">background-color: rgb(85, 170, 255);
-color: rgb(255, 248, 41);</string>
-          </property>
           <property name="text">
            <string>QtRadioNG</string>
           </property>
@@ -390,9 +386,6 @@ color: rgb(255, 248, 41);</string>
            <width>258</width>
            <height>0</height>
           </size>
-         </property>
-         <property name="styleSheet">
-          <string notr="true">background-color: rgb(222, 237, 255);</string>
          </property>
          <property name="frameShape">
           <enum>QFrame::Shape::WinPanel</enum>
@@ -966,9 +959,6 @@ color: rgb(255, 248, 41);</string>
           <property name="toolTip">
            <string>Enable/Disable tracking notch filters.</string>
           </property>
-          <property name="styleSheet">
-           <string notr="true">background-color: rgb(217, 217, 217);</string>
-          </property>
           <property name="text">
            <string>TNF</string>
           </property>
@@ -1111,9 +1101,6 @@ color: rgb(255, 248, 41);</string>
           </property>
           <property name="toolTip">
            <string>Add tracking notch filter to current band.</string>
-          </property>
-          <property name="styleSheet">
-           <string notr="true">background-color: rgb(217, 217, 217);</string>
           </property>
           <property name="text">
            <string>+TNF</string>

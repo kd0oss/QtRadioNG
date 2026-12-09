@@ -1,0 +1,421 @@
+/* Copyright (C)
+* 2026
+* This program is free software; you can redistribute it and/or
+* modify it under the terms of the GNU General Public License
+* as published by the Free Software Foundation; either version 2
+* of the License, or (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program; if not, write to the Free Software
+* Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+*
+*/
+
+/*
+ * rade_plugin - FreeDV RADE V2 (Radio Autoencoder) as a protocol plugin.
+ *
+ * Mode "RADE": receive only in this version.
+ *   receive:  8 kHz I/Q (dspserver resamples to rx_rate) -> rade_rx() ->
+ *             features -> FARGAN vocoder -> 16 kHz speech audio
+ *   transmit: not yet; mic audio is ignored and the plugin finishes at once
+ *
+ * The RADE library is the C port, freedv/rade_c (librade and rade_api.h).
+ * Speech synthesis uses Opus's FARGAN (dnn/fargan.h), built by rade_c.
+ *
+ *   rade_plugin [-s dspserver_host] [-p port] [-v]
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <math.h>
+#include <signal.h>
+#include <unistd.h>
+
+#include "plugin_client.h"
+#include "rade_api.h"
+#include "rade_dsp.h"
+#include "fargan.h"
+#include "lpcnet.h"
+
+#define RX_RATE         RADE_MODEM_SAMPLE_RATE      /* 8000 */
+#define SPEECH_RATE     RADE_FS_SPEECH              /* 16000 */
+#define MAX_STREAMS     64
+#define AUDIO_QUEUE     (SPEECH_RATE * 2)           /* two seconds */
+#define STATUS_EVERY    (RX_RATE / 2)               /* IQ samples between panel updates */
+/* RADE puts its OFDM signal 1500 Hz up in the audio passband (centre of the
+   SSB passband), so in USB it sits 1500 Hz above the dial. rade_rx() expects it
+   centred on 0 Hz, so the I/Q is mixed down by this much first. */
+#define CARRIER_HZ      1500.0
+
+static const char *XML =
+    "<plugin name=\"rade\" version=\"1\" title=\"FreeDV RADE V2\">\n"
+    "  <mode name=\"RADE\" rx_rate=\"8000\" audio_rate=\"16000\" tx_rate=\"8000\" mic_rate=\"16000\"\n"
+    "        filter_low=\"-1500\" filter_high=\"1500\" tx_tail_ms=\"500\"/>\n"
+    "  <panel>\n"
+    "    <status key=\"sync\" label=\"Sync\"/>\n"
+    "    <status key=\"snr\"  label=\"SNR (3 kHz)\"/>\n"
+    "    <status key=\"foff\" label=\"Freq offset\"/>\n"
+    "    <status key=\"mistune\" label=\"Tune\"/>\n"
+    "    <meter  key=\"snrbar\" label=\"SNR\" min=\"-10\" max=\"20\" unit=\"dB\"/>\n"
+    "    <log    key=\"log\" label=\"Events\" lines=\"4\"/>\n"
+    "  </panel>\n"
+    "</plugin>\n";
+
+typedef struct
+{
+    bool        active;
+    bool        tx;
+    struct rade *r;
+    int         nin_max;
+    int         n_feat;                     /* floats per decoded feature frame, rade_n_features_in_out() */
+
+    /* input FIFO of 8 kHz I/Q waiting for rade_rx() */
+    RADE_COMP  *fifo;
+    int         fifo_cap;
+    int         fifo_len;
+    RADE_COMP  *rx_buf;
+
+    /* FARGAN vocoder, warmed up on the first 5 frames */
+    FARGANState *fargan;
+    bool        fargan_ready;
+    int         cont_frames;
+    float      *cont_buf;                   /* 5 * RADE_NB_TOTAL_FEATURES */
+    float      *feat;                       /* rade_rx() output */
+
+    /* speech out: ring buffer at 16 kHz */
+    float      *aq;
+    int         aq_head, aq_count;
+
+    /* carrier mix-down: phase of the oscillator, radians */
+    double      mix_phase;
+
+    /* panel */
+    bool        last_sync;
+    long        iq_since_status;
+    double      snr_sum;
+    int         snr_n;
+} STREAM;
+
+static PLUGIN_CONN *conn;
+static STREAM       st[MAX_STREAMS];
+static bool         verbose = false;
+static volatile bool stop = false;
+
+
+static void aq_push(STREAM *s, const float *x, int n)
+{
+    for (int k = 0; k < n; k++)
+    {
+        if (s->aq_count == AUDIO_QUEUE)           /* full: drop the oldest */
+        {
+            s->aq_head = (s->aq_head + 1) % AUDIO_QUEUE;
+            s->aq_count--;
+        }
+        s->aq[(s->aq_head + s->aq_count) % AUDIO_QUEUE] = x[k];
+        s->aq_count++;
+    }
+} // end aq_push
+
+
+/* Speech for n output samples: queued audio, silence where none is ready
+   yet (the modem is not in sync, or the vocoder is still warming up). */
+static void aq_pop(STREAM *s, float *out, int n)
+{
+    for (int k = 0; k < n; k++)
+    {
+        if (s->aq_count > 0)
+        {
+            out[k] = s->aq[s->aq_head];
+            s->aq_head = (s->aq_head + 1) % AUDIO_QUEUE;
+            s->aq_count--;
+        }
+        else
+            out[k] = 0.0f;
+    }
+} // end aq_pop
+
+
+/* One decoded feature frame -> 10 ms of speech, after the FARGAN warm-up. */
+static void handle_features(STREAM *s, const float *feat)
+{
+    if (!s->fargan_ready)
+    {
+        memcpy(&s->cont_buf[s->cont_frames * RADE_NB_TOTAL_FEATURES], feat,
+               (size_t)RADE_NB_TOTAL_FEATURES * sizeof(float));
+        if (++s->cont_frames >= 5)
+        {
+            /* fargan_cont() takes the features packed at NB_FEATURES stride,
+               as lpcnet_demo and rade_rx_wav do */
+            float packed[5 * NB_FEATURES];
+            float zeros[FARGAN_CONT_SAMPLES];
+            for (int i = 0; i < 5; i++)
+                memcpy(&packed[i * NB_FEATURES], &s->cont_buf[i * RADE_NB_TOTAL_FEATURES],
+                       (size_t)NB_FEATURES * sizeof(float));
+            memset(zeros, 0, sizeof(zeros));
+            fargan_cont(s->fargan, zeros, packed);
+            s->fargan_ready = true;
+        }
+        return;
+    }
+
+    float pcm[LPCNET_FRAME_SIZE];
+    fargan_synthesize(s->fargan, pcm, feat);
+    aq_push(s, pcm, LPCNET_FRAME_SIZE);
+} // end handle_features
+
+
+static void on_accept(void *user, const char *text)
+{
+    (void)user;
+    if (verbose)
+        fprintf(stderr, "rade_plugin: accepted by dspserver:\n%s", text);
+} // end on_accept
+
+
+static void on_start(void *user, int stream, bool tx, const char *mode)
+{
+    (void)user;
+    if (stream < 0 || stream >= MAX_STREAMS)
+        return;
+    STREAM *s = &st[stream];
+    if (s->active)
+        return;
+
+    s->tx = tx;
+    s->nin_max = 0;
+    s->r = rade_open("", RADE_MODE_V2 | RADE_VERBOSE_0);
+    if (!s->r)
+    {
+        fprintf(stderr, "rade_plugin: rade_open failed\n");
+        return;
+    }
+    s->nin_max = rade_nin_max(s->r);
+    s->n_feat = rade_n_features_in_out(s->r);
+
+    s->fifo_cap = s->nin_max * 8;
+    s->fifo = malloc(sizeof(RADE_COMP) * s->fifo_cap);
+    s->rx_buf = malloc(sizeof(RADE_COMP) * s->nin_max);
+    s->fargan = malloc(sizeof(FARGANState));
+    s->cont_buf = malloc(sizeof(float) * 5 * RADE_NB_TOTAL_FEATURES);
+    s->feat = malloc(sizeof(float) * s->n_feat);
+    s->aq = malloc(sizeof(float) * AUDIO_QUEUE);
+    if (!s->fifo || !s->rx_buf || !s->fargan || !s->cont_buf || !s->feat || !s->aq)
+    {
+        fprintf(stderr, "rade_plugin: out of memory\n");
+        return;
+    }
+    fargan_init(s->fargan);
+    s->fifo_len = 0;
+    s->fargan_ready = false;
+    s->cont_frames = 0;
+    s->aq_head = s->aq_count = 0;
+    s->last_sync = false;
+    s->mix_phase = 0.0;
+    s->iq_since_status = 0;
+    s->snr_sum = 0.0;
+    s->snr_n = 0;
+    s->active = true;
+
+    if (tx)
+        plugin_status(conn, stream, "log=transmit is not supported yet\n");
+    plugin_status(conn, stream, "log=stream %d: %s %s\n", stream, tx ? "transmit" : "receive", mode);
+} // end on_start
+
+
+static void free_stream(STREAM *s)
+{
+    if (s->r)
+        rade_close(s->r);
+    free(s->fifo);
+    free(s->rx_buf);
+    free(s->fargan);
+    free(s->cont_buf);
+    free(s->feat);
+    free(s->aq);
+    memset(s, 0, sizeof(*s));
+} // end free_stream
+
+
+static void on_stop(void *user, int stream)
+{
+    (void)user;
+    if (stream >= 0 && stream < MAX_STREAMS && st[stream].active)
+        free_stream(&st[stream]);
+    if (verbose)
+        fprintf(stderr, "rade_plugin: stream %d stopped\n", stream);
+} // end on_stop
+
+
+static void on_rxiq(void *user, int stream, const float *iq, int n)
+{
+    STREAM *s;
+    float audio[2 * 4096];
+
+    (void)user;
+    if (stream < 0 || stream >= MAX_STREAMS || !st[stream].active || st[stream].tx)
+        return;
+    s = &st[stream];
+    if (n > 4096)
+        n = 4096;
+
+    /* 8 kHz I/Q, mixed down by CARRIER_HZ, into the FIFO; the oldest
+       sample is dropped if it would overflow */
+    const double dphi = -2.0 * M_PI * CARRIER_HZ / RX_RATE;
+    for (int k = 0; k < n; k++)
+    {
+        double c = cos(s->mix_phase), sn = sin(s->mix_phase);
+        double i = iq[2 * k], q = iq[2 * k + 1];
+        if (s->fifo_len == s->fifo_cap)
+        {
+            memmove(s->fifo, &s->fifo[1], sizeof(RADE_COMP) * (s->fifo_cap - 1));
+            s->fifo_len--;
+        }
+        s->fifo[s->fifo_len].real = (float)(i * c - q * sn);
+        s->fifo[s->fifo_len].imag = (float)(i * sn + q * c);
+        s->fifo_len++;
+        s->mix_phase += dphi;
+        if (s->mix_phase > M_PI)  s->mix_phase -= 2.0 * M_PI;
+        if (s->mix_phase < -M_PI) s->mix_phase += 2.0 * M_PI;
+    }
+
+    /* run the modem on every block rade_nin() asks for */
+    while (1)
+    {
+        int nin = rade_nin(s->r);
+        if (s->fifo_len < nin)
+            break;
+
+        memcpy(s->rx_buf, s->fifo, sizeof(RADE_COMP) * nin);
+        memmove(s->fifo, &s->fifo[nin], sizeof(RADE_COMP) * (s->fifo_len - nin));
+        s->fifo_len -= nin;
+
+        int has_eoo = 0;
+        int n_out = rade_rx(s->r, s->feat, &has_eoo, NULL, s->rx_buf);
+        if (n_out > 0)
+        {
+            s->snr_sum += rade_snrdB_3k_est(s->r);
+            s->snr_n++;
+            for (int fi = 0; fi + RADE_NB_TOTAL_FEATURES <= n_out; fi += RADE_NB_TOTAL_FEATURES)
+                handle_features(s, &s->feat[fi]);
+        }
+    }
+
+    /* speech out at 2x the I/Q rate */
+    aq_pop(s, audio, 2 * n);
+    plugin_send_audio(conn, stream, audio, 2 * n);
+
+    /* panel and log, about twice a second */
+    s->iq_since_status += n;
+    if (s->iq_since_status >= STATUS_EVERY)
+    {
+        s->iq_since_status = 0;
+        bool sync = rade_sync(s->r) != 0;
+        float snr = s->snr_n ? (float)(s->snr_sum / s->snr_n) : 0.0f;
+        s->snr_sum = 0.0;
+        s->snr_n = 0;
+
+        if (sync != s->last_sync)
+        {
+            plugin_status(conn, stream, "log=%s\n", sync ? "sync" : "lost sync");
+            s->last_sync = sync;
+        }
+        if (sync)
+            plugin_status(conn, stream, "sync=%s\nsnr=%.1f dB\nfoff=%.1f Hz\nsnrbar=%.1f\n",
+                          "in sync", snr, rade_freq_offset(s->r), snr);
+        else
+            plugin_status(conn, stream, "sync=%s\nsnr=\nfoff=\nsnrbar=%d\n", "searching", -10);
+        plugin_status(conn, stream, "mistune=%d\n", rade_mistune(s->r));
+    }
+} // end on_rxiq
+
+
+static void on_mic(void *user, int stream, const float *audio, int n)
+{
+    (void)user; (void)audio; (void)n;
+    /* transmit is not implemented yet: the mic audio is dropped */
+    (void)stream;
+} // end on_mic
+
+
+static void on_mox(void *user, int stream, bool on)
+{
+    (void)user;
+    if (stream < 0 || stream >= MAX_STREAMS || !st[stream].active)
+        return;
+    /* nothing to send yet, so finish straight away when unkeyed */
+    if (!on)
+        plugin_send_txdone(conn, stream);
+} // end on_mox
+
+
+static void on_setting(void *user, int stream, const char *key, const char *value)
+{
+    (void)user; (void)stream; (void)key; (void)value;
+} // end on_setting
+
+
+static void on_sig(int sig)
+{
+    (void)sig;
+    stop = true;
+} // end on_sig
+
+
+int main(int argc, char *argv[])
+{
+    const char *host = "127.0.0.1";
+    int port = PLUGIN_PORT;
+    int opt;
+
+    while ((opt = getopt(argc, argv, "s:p:v")) != -1)
+    {
+        switch (opt)
+        {
+        case 's': host = optarg; break;
+        case 'p': port = atoi(optarg); break;
+        case 'v': verbose = true; break;
+        default:
+            fprintf(stderr, "usage: rade_plugin [-s dspserver_host] [-p port] [-v]\n");
+            return 1;
+        }
+    }
+
+    signal(SIGINT, on_sig);
+    signal(SIGTERM, on_sig);
+    rade_initialize();
+
+    conn = plugin_open(host, port, XML);
+    if (!conn)
+    {
+        fprintf(stderr, "rade_plugin: can't connect to dspserver at %s:%d\n", host, port);
+        rade_finalize();
+        return 1;
+    }
+
+    PLUGIN_CALLBACKS cb = {
+        .accept  = on_accept,
+        .start   = on_start,
+        .stop    = on_stop,
+        .rxiq    = on_rxiq,
+        .mic     = on_mic,
+        .setting = on_setting,
+        .mox     = on_mox,
+    };
+
+    plugin_run(conn, &cb, NULL, &stop);
+
+    for (int i = 0; i < MAX_STREAMS; i++)
+        if (st[i].active)
+            free_stream(&st[i]);
+    plugin_close(conn);
+    rade_finalize();
+    return 0;
+}

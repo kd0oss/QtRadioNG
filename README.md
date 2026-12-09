@@ -110,6 +110,36 @@ Notes for Windows:
 * The tests (`ctest`) need Python 3 with numpy, e.g.
   `pacman -S mingw-w64-ucrt-x86_64-python-numpy`.
 
+## Themes
+
+QtRadio's look is chosen under View › Theme and remembered between runs:
+
+* **Classic**: the original look (platform style, analog S-meter).
+* **Night Shift**: dark, amber accents, bar-graph S-meter.
+* **Front Panel**: a radio-style layout: meter, large amber "LCD" frequency
+  display, VFO keys and a tuning knob along the top; band and mode button
+  strips; spectrum and waterfall in the middle; receiver, RIT, gains, DSP,
+  AGC and MOX in a column on the right.
+* **Workspace**: clean light look, blue accents, bar-graph S-meter.
+
+A theme is a Qt style sheet in `QtRadio/themes/<name>.qss` (built in as a
+resource) plus the colours QtRadio draws itself (panadapter, waterfall, meter),
+which are in `QtRadio/Theme.cpp`. Classic, Night Shift and Workspace use the
+original window layout; Front Panel rearranges it (`QtRadio/UIFrontPanel.cpp`).
+Colours change at once, but switching to or from the Front Panel layout needs
+QtRadio to restart: it offers "Restart now".
+
+In the Front Panel layout, the knob tunes by the current step (drag it, use
+the mouse wheel over it, or the arrow keys when it has focus); the STEP
+button below it cycles the step size. The mouse wheel over a digit of the
+LCD tunes that digit, as in the classic layout.
+
+The MIC slider above MOX is QtRadio's gain on this computer's microphone,
+the same for every radio, and it is remembered between runs. QtRadio levels
+the mic first; MIC then sets the level that is sent: 0 dB is the usual level,
++6 dB the loudest without clipping, down to -20 dB. A radio's own mic or drive
+settings (such as the Mic slider in the HackRF panel) still apply on top.
+
 ## Several radios
 
 Several radio programs (hpsdr, hackrf_one, flexradio) can be connected to

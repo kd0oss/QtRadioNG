@@ -25,6 +25,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <sys/time.h>
+#include <time.h>
 
 #include "qtr_net.h"
 
@@ -65,6 +66,9 @@ static int         fwd_meter = -1, ref_meter = -1;   // meter ids, from status
 static char        fwd_unit[8] = "dBm", ref_unit[8] = "dBm";
 static float       fwd_watts = 0.0f, ref_watts = 0.0f;
 static struct sockaddr_in tx_dest;            // radio:4991
+static struct sockaddr_in vita_dest;          // radio:4993, VITA keepalive target
+#define FLEX_VITA_KEEPALIVE_PORT 4993
+#define FLEX_VITA_KEEPALIVE_S    5
 
 
 static float le_float(const uint8_t *p, bool big)
@@ -242,19 +246,63 @@ static void on_status(const char *s)
 } // end on_status
 
 
+/* AetherSDR keeps its VITA socket alive with a one-byte datagram to
+ * radio:4993 every few seconds, from the same socket that receives VITA-49.
+ * Without it a host firewall that drops unsolicited UDP can silently drop
+ * the radio's stream while the TCP connection stays up. */
+static void vita_keepalive_tick(struct timespec *last)
+{
+    struct timespec now;
+    uint8_t ping = 0;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (now.tv_sec - last->tv_sec < FLEX_VITA_KEEPALIVE_S)
+        return;
+    *last = now;
+    if (udp_socket >= 0 && vita_dest.sin_port != 0)
+        sendto(udp_socket, (const char *)&ping, sizeof(ping), 0,
+               (struct sockaddr*)&vita_dest, sizeof(vita_dest));
+} // end vita_keepalive_tick
+
+
+/* Register our VITA socket with the radio by sending one byte to its API
+ * port (radio:4992) from that socket.  The radio learns our UDP endpoint from
+ * the source address of this datagram.  Needed when the TCP "client udpport"
+ * command is refused (some firmware answers 0x50001000, "not supported"). */
+static void vita_register(void)
+{
+    struct sockaddr_in to;
+    uint8_t reg = 0;
+
+    if (udp_socket < 0 || vita_dest.sin_port == 0)
+        return;
+    memcpy(&to, &vita_dest, sizeof(to));
+    to.sin_port = htons(FLEX_API_PORT);
+    if (sendto(udp_socket, (const char *)&reg, sizeof(reg), 0,
+               (struct sockaddr*)&to, sizeof(to)) != 1)
+        fprintf(stderr, "flexradio: VITA registration datagram not sent\n");
+    else
+        fprintf(stderr, "flexradio: VITA socket registered with the radio\n");
+} // end vita_register
+
+
 static void *udp_thread(void *arg)
 {
     static uint8_t buf[65536];
     static double iq[MAX_SAMPLES * 2];
     int last_count = -1;
     double scale = 1.0;
+    struct timespec last_ka;
 
     (void)arg;
+    clock_gettime(CLOCK_MONOTONIC, &last_ka);
     while (!atomic_load(&udp_stop))
     {
-        ssize_t n = recv(udp_socket, buf, sizeof(buf), 0);
+        ssize_t n;
         VITA_PACKET p;
 
+        vita_keepalive_tick(&last_ka);
+        n = recv(udp_socket, buf, sizeof(buf), 0);
         if (n <= 0)
             continue;
         if (!vita_parse(buf, (size_t)n, &p) || !p.has_stream_id || !p.has_class_id)
@@ -382,6 +430,11 @@ bool radio_open(const RADIO_OPTIONS *options, radio_iq_fn iq, void *user)
                 info.model, info.name, info.serial, info.version, info.ip);
     }
 
+    memset(&vita_dest, 0, sizeof(vita_dest));
+    vita_dest.sin_family = AF_INET;
+    vita_dest.sin_port = htons(FLEX_VITA_KEEPALIVE_PORT);
+    inet_pton(AF_INET, info.ip, &vita_dest.sin_addr);
+
     if (!open_udp())
         return false;
     if (!flex_connect(info.ip, info.port, on_status))
@@ -407,6 +460,7 @@ bool radio_open(const RADIO_OPTIONS *options, radio_iq_fn iq, void *user)
         return false;
     }
     flex_command(NULL, 0, "client station QtRadio");
+    vita_register();
     if (flex_command(NULL, 0, "keepalive enable") == 0)
         flex_start_keepalive();
     flex_command(NULL, 0, "sub slice all");

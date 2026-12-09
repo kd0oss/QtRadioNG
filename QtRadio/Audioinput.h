@@ -21,6 +21,11 @@
 Q_DECLARE_METATYPE(QQueue<qint16>);
 Q_DECLARE_METATYPE(QQueue<qint16>*);
 
+// QtRadio's own mic gain (Front Panel MIC slider), applied after the mic
+// leveller: +6 dB is the loudest it can go without clipping.
+#define MIC_GAIN_MIN_DB     -20
+#define MIC_GAIN_MAX_DB     6
+
 
 class AudioInfo : public QIODevice
 {
@@ -36,6 +41,7 @@ public:
     qint64 readData(char *data, qint64 maxlen);
     qint64 writeData(const char *data, qint64 len);
     void process_audio(QQueue<qint16>* queue);
+    void setGain(float linear);     // mic gain after the leveller (1.0 = 0 dB)
 
 private:
     const QAudioFormat m_format;
@@ -74,6 +80,7 @@ public slots:
     void select_audio(QAudioDevice info,int rate,int channels);
     void slotMicUpdated(QQueue<qint16>*);
     void setMicEncoding(int encoding);
+    void setMicGain(int db);        // QtRadio's mic gain, MIC_GAIN_MIN_DB .. MIC_GAIN_MAX_DB
 
 private:
     QMediaDevices m_devices;
@@ -91,6 +98,7 @@ private:
     int m_sampleRate;
     int m_channels;
     int m_audio_encoding;
+    int m_gainDb = 0;
 };
 
 

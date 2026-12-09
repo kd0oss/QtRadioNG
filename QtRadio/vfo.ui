@@ -389,9 +389,6 @@
    <property name="focusPolicy">
     <enum>Qt::NoFocus</enum>
    </property>
-   <property name="styleSheet">
-    <string notr="true">background-color: rgb(18, 255, 0);</string>
-   </property>
    <property name="text">
     <string>VFO A</string>
    </property>
@@ -476,9 +473,6 @@
     <font>
      <kerning>true</kerning>
     </font>
-   </property>
-   <property name="styleSheet">
-    <string notr="true">background-color: rgb(210, 255, 206);</string>
    </property>
    <property name="frameShape">
     <enum>QFrame::Panel</enum>

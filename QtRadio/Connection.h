@@ -167,7 +167,7 @@ signals:
     void header(char* header);
     void audioBuffer(char* header, char* buffer);
     void printStatusBar(QString message);
-    void slaveSetFreq(long long f);
+    void slaveSetFreq(long long f, int stream);   // stream -1: the selected receiver
     void slaveSetMode(int m);
     void slaveSetFilter(int l, int r);
     void slaveSetZoom(int z);

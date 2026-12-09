@@ -978,6 +978,7 @@ void command_errorcb(struct bufferevent *bev, short error, void *ctx)
         {
             fprintf(stderr, "No more clients so closing all DSP channels.\n");
             sem_wait(&bufferevent_semaphore);
+//            dsp_detach_rx_streams();
             for (int i=0;i<MAX_RFSTREAMS;i++)
                 dsp_close_stream_channel(i);
 //            send_audio = 0;

@@ -1,0 +1,21 @@
+/* Classic: QtRadio's original look. These are the colours that used to be
+ * set inline in the .ui files and in vfo.cpp, so the other themes can change
+ * them. The platform style and palette are left as they are. */
+
+UI QLabel#titlelabel { background-color: rgb(85, 170, 255); color: rgb(255, 248, 41); }
+UI QFrame#frame_2, UI QFrame#frame_2 QCheckBox { background-color: rgb(222, 237, 255); }
+UI QPushButton#tnfButton, UI QPushButton#tnfAddButton { background-color: rgb(217, 217, 217); }
+QProgressBar#audioLevelBar { color: qlineargradient(spread:pad, x1:0, y1:0.011, x2:1, y2:0, stop:0.432432 rgba(60, 192, 56, 255), stop:0.897297 rgba(255, 0, 72, 255)); }
+
+/* VFO frequency display */
+vfo QFrame#frame_2, vfo QFrame#frame_2 QLabel { background-color: rgb(210, 255, 206); }
+
+/* VFO A/B buttons: receiving, transmitting, split transmit VFO */
+QPushButton[vfoState="rx"] { background-color: rgb(85, 255, 0); }
+QPushButton[vfoState="tx"] { background-color: rgb(255, 0, 0); }
+QPushButton[vfoState="split"] { background-color: rgb(255, 155, 155); }
+
+/* band button flash after a right-click memory store */
+QPushButton[flash="true"] { background-color: yellow; }
+
+KeypadDialog QLabel#frequency { background-color: black; color: green; }

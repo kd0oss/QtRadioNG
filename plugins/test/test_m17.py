@@ -375,10 +375,39 @@ def fm_demod_symbols(iq):
     return y[best[1]::SPS].astype("<f4"), best[0]
 
 
-def test_transmit(p, decoder):
+def voice_highpass(mic, fc=200.0, fs=8000.0):
+    """the plugin's TX voice high-pass, computed the same way (double biquad,
+    Direct Form I, kept as float32 as the plugin's mic buffer is)"""
+    w = 2 * np.pi * fc / fs
+    alpha = np.sin(w) / (2 * np.sqrt(0.5))
+    a0 = 1 + alpha
+    b0 = (1 + np.cos(w)) / 2 / a0
+    b1 = -(1 + np.cos(w)) / a0
+    a1 = -2 * np.cos(w) / a0
+    a2 = (1 - alpha) / a0
+    out = np.empty(len(mic), dtype=np.float32)
+    x1 = x2 = y1 = y2 = 0.0
+    for k, x in enumerate(mic.astype(np.float64)):
+        y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, x, y1, y
+        out[k] = y
+    return out
+
+
+def to_pcm(mic):
+    """as tx_voice_frame: clip, then lrintf(v * 32767.0f) in float32"""
+    v = np.clip(mic.astype(np.float32), np.float32(-1), np.float32(1))
+    return np.rint(v * np.float32(32767.0)).astype(np.int16)
+
+
+def test_transmit(p, decoder, hpf):
+    print(f"  -- transmit, voice high-pass {'on' if hpf else 'off'}")
+    with p.lock:                                     # a fresh capture for each run
+        p.txiq.pop(1, None)
+        p.txdone.discard(1)
     pcm = speech(1.6, seed=4)
     p.send(PLG_START, 1, b"tx M17")
-    for kv in (b"src=KD0OSS-T", b"dst=W1AW", b"can=7"):
+    for kv in (b"src=KD0OSS-T", b"dst=W1AW", b"can=7", b"txhpf=%d" % hpf):
         p.send(PLG_SETTING, -1, kv)
     p.send(PLG_MOX, 1, b"\x01")
     mic = (pcm.astype(np.float32) / 32767.0).astype("<f4")
@@ -413,8 +442,10 @@ def test_transmit(p, decoder):
     if fns:
         check(int(fns[-1][4:8], 16) & 0x8000 != 0, "last frame carries the end of stream flag")
         got = bytes.fromhex("".join(l.split("PLD:")[1].split()[0] for l in fns[:n_frames]))
-        want = c2("c2enc", pcm[: n_frames * 320].tobytes())
-        check(got == want, "Codec 2 bits on the air equal c2enc of the mic audio")
+        coded = to_pcm(voice_highpass(mic)) if hpf else pcm
+        want = c2("c2enc", coded[: n_frames * 320].tobytes())
+        check(got == want, "Codec 2 bits on the air equal c2enc of the mic audio"
+              + (" after the 200 Hz high-pass" if hpf else ""))
 
 
 def main():
@@ -425,7 +456,8 @@ def main():
         test_receive(p, coder)
         test_audio_level(p, coder)
         test_metatext_rx(p, coder)
-        test_transmit(p, decoder)
+        test_transmit(p, decoder, 0)
+        test_transmit(p, decoder, 1)
         test_metatext_tx(p, decoder)
     finally:
         p.close()

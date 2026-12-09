@@ -28,6 +28,7 @@
 
 #include <QObject>
 #include <QDebug>
+#include <QHash>
 //#include <Filters.h>
 
 #define MAX_FILTERS 11
@@ -91,7 +92,11 @@ signals:
 
 private:
     FiltersBase* currentFilters;
-    
+    // The filter sets (LSB, USB, ...) are shared by all of a radio's
+    // receivers, so each receiver keeps its own choice per set here; a set
+    // this receiver hasn't chosen from yet gives its default.
+    QHash<const FiltersBase *, int> chosen;
+    int selected(void) const;
 };
 
 

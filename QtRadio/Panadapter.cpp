@@ -25,6 +25,7 @@
 *
 */
 
+#include "Theme.h"
 #include "Panadapter.h"
 #include <QScrollBar>
 
@@ -193,7 +194,7 @@ void spectrumObject::paint(QPainter *painter, const QStyleOptionGraphicsItem *op
     // plot Panadapter
     painter->translate(0.5, 0.5);
     painter->setOpacity(0.9);
-    painter->setPen(QPen(Qt::yellow, 1));
+    painter->setPen(QPen(Theme::colors().trace, 1));
 //    qDebug("PC: %d", plot.count());
     if (plot.count() == plotWidth)
     {
@@ -259,10 +260,11 @@ TxPanadapter::TxPanadapter()
     qDebug("Tx view height: %d", height());
 
     QLinearGradient gradient(0, 0, 0, 193);
-    gradient.setColorAt(0, Qt::black);
-    gradient.setColorAt(1, Qt::gray);
+    gradient.setColorAt(0, Theme::colors().panTop);
+    gradient.setColorAt(1, Theme::colors().panBottom);
     txpanadapterScene->setBackgroundBrush(gradient);
     txpanadapterScene->update();
+    connect(Theme::instance(), &Theme::changed, this, &TxPanadapter::applyTheme);
 }
 
 
@@ -281,6 +283,17 @@ void TxPanadapter::setFilter(int low, int high)
     if (!initialized)   // KD0OSS
         return;
  //   drawFilter(1, false);   // KD0OSS
+}
+
+
+void TxPanadapter::applyTheme(void)
+{
+    QLinearGradient gradient(0, 0, 0, 193);
+    gradient.setColorAt(0, Theme::colors().panTop);
+    gradient.setColorAt(1, Theme::colors().panBottom);
+    txpanadapterScene->setBackgroundBrush(gradient);
+    redrawItems();
+    txpanadapterScene->update();
 }
 
 
@@ -319,7 +332,7 @@ void TxPanadapter::drawCursor(int vfo, bool disable)
     if (vfo == 1)
     {
         cursorX = (256/2)+offset*zoom_factor;
-        pen = QPen(QBrush(Qt::red,Qt::SolidPattern), 1);
+        pen = QPen(QBrush(Theme::colors().cursor, Qt::SolidPattern), 1);
     }
     qDebug("offset: %d    curs: %d", offset, cursorX);
     lineObject *cursor = new lineObject(txpanadapterScene, QPoint(cursorX, splitViewBoundary), QPoint(cursorX, 0), pen);
@@ -331,11 +344,10 @@ void TxPanadapter::drawCursor(int vfo, bool disable)
 
 void TxPanadapter::drawdBmLines(void)
 {
-    static int lines;
 
     if (!txpanadapterScene->sceneItems.isEmpty())
     {
-        for (int i=0;i<lines;i++)
+        for (int i=0;i<txDbmLines;i++)
         {
             txpanadapterScene->removeItem(txpanadapterScene->sceneItems.find(QString("dl%1").arg(i)).value());
             delete (lineObject*)txpanadapterScene->sceneItems.find(QString("dl%1").arg(i)).value();
@@ -345,7 +357,7 @@ void TxPanadapter::drawdBmLines(void)
             txpanadapterScene->sceneItems.remove(QString("dt%1").arg(i));
         }
     }
-    lines = 0;
+    txDbmLines = 0;
     int V = spectrumHigh - spectrumLow;
     int numSteps = V / 20;
     for (int i = 1; i < numSteps-1; i++)
@@ -354,17 +366,17 @@ void TxPanadapter::drawdBmLines(void)
         int y = (int) floor((spectrumHigh - num) * (splitViewBoundary+40) / V);
         if (y > 193) y = 193;
 
-        lineObject *lineItem = new lineObject(txpanadapterScene, QPoint(0,y), QPoint(254,y), QPen(QColor(255,255,255,128), 1,Qt::DotLine));
+        lineObject *lineItem = new lineObject(txpanadapterScene, QPoint(0,y), QPoint(254,y), QPen(Theme::colors().grid, 1, Qt::DotLine));
         txpanadapterScene->addItem(lineItem);
         lineItem->update();
-        txpanadapterScene->sceneItems.insert(QString("dl%1").arg(lines), lineItem);
+        txpanadapterScene->sceneItems.insert(QString("dl%1").arg(txDbmLines), lineItem);
 
-        textObject *textItem = new textObject(txpanadapterScene, QString::number(num)+" dBm", QPoint(3,y), Qt::green);
+        textObject *textItem = new textObject(txpanadapterScene, QString::number(num)+" dBm", QPoint(3,y), Theme::colors().scaleText);
         txpanadapterScene->addItem(textItem);
         textItem->update();
 
-        txpanadapterScene->sceneItems.insert(QString("dt%1").arg(lines), textItem);
-        lines++;
+        txpanadapterScene->sceneItems.insert(QString("dt%1").arg(txDbmLines), textItem);
+        txDbmLines++;
     }
 }
 
@@ -372,7 +384,6 @@ void TxPanadapter::drawdBmLines(void)
 void TxPanadapter::drawFrequencyLines(void)
 {
     QString text;
-    static int lines;
 
     float zoom_factor = 1.0f + zoom/25.0f;
     float hzPerPixel = (float)sampleRate/2000.0/zoom_factor;
@@ -383,7 +394,7 @@ void TxPanadapter::drawFrequencyLines(void)
 
     if (!txpanadapterScene->sceneItems.isEmpty())
     {
-        for (int i = 0; i < lines; i++)
+        for (int i = 0; i < txFreqLines; i++)
         {
             txpanadapterScene->removeItem(txpanadapterScene->sceneItems.find(QString("fl%1").arg(i)).value());
             delete (lineObject*)txpanadapterScene->sceneItems.find(QString("fl%1").arg(i)).value();
@@ -393,7 +404,7 @@ void TxPanadapter::drawFrequencyLines(void)
             txpanadapterScene->sceneItems.remove(QString("ft%1").arg(i));
         }
     }
-    lines = 0;
+    txFreqLines = 0;
     for (int i = 0; i < 256; i++)
     {
         long long f = frequency - ((float)sampleRate / zoom_factor / 2.0) - (float)LO_offset + (long long)(hzPerPixel * (float)i);
@@ -402,17 +413,17 @@ void TxPanadapter::drawFrequencyLines(void)
             if ((f % lineStep) < (long long)hzPerPixel)
             {
                 //     qDebug("height: %d", height());
-                lineObject *lineItem = new lineObject(txpanadapterScene, QPoint(i-2, splitViewBoundary), QPoint(i-2,0), QPen(QColor(255,255,255,128), 1,Qt::DotLine));
+                lineObject *lineItem = new lineObject(txpanadapterScene, QPoint(i-2, splitViewBoundary), QPoint(i-2,0), QPen(Theme::colors().grid, 1, Qt::DotLine));
                 txpanadapterScene->addItem(lineItem);
                 lineItem->update();
-                txpanadapterScene->sceneItems.insert(QString("fl%1").arg(lines), lineItem);
+                txpanadapterScene->sceneItems.insert(QString("fl%1").arg(txFreqLines), lineItem);
 
                 text = QString("%1.%2").arg(f/1000000).arg(f%1000000/10000, 2, 10, QChar('0'));
-                textObject *textItem = new textObject(txpanadapterScene, text, QPoint(i-2, (splitViewBoundary)-10), Qt::lightGray);
+                textObject *textItem = new textObject(txpanadapterScene, text, QPoint(i-2, (splitViewBoundary)-10), Theme::colors().freqText);
                 txpanadapterScene->addItem(textItem);
                 textItem->update();
-                txpanadapterScene->sceneItems.insert(QString("ft%1").arg(lines), textItem);
-                lines++;
+                txpanadapterScene->sceneItems.insert(QString("ft%1").arg(txFreqLines), textItem);
+                txFreqLines++;
             }
         }
     }
@@ -440,7 +451,7 @@ void TxPanadapter::drawFilter(int vfo, bool disable)
     {
         filterLeft = (254 / 2) + (float)filterLow/25;
         filterRight = (254 / 2) + (float)filterHigh/25;
-        color = Qt::gray;
+        color = Theme::colors().filter;
         qDebug("FL: %d  FR: %d", filterLeft, filterRight);
     }
 
@@ -633,9 +644,10 @@ Panadapter::Panadapter()
     panadapterScene->spectrumPlot = NULL;
 
     QLinearGradient gradient(0, 0, 0, height());
-    gradient.setColorAt(0, Qt::black);
-    gradient.setColorAt(1, Qt::gray);
+    gradient.setColorAt(0, Theme::colors().panTop);
+    gradient.setColorAt(1, Theme::colors().panBottom);
     panadapterScene->setBackgroundBrush(gradient);
+    connect(Theme::instance(), &Theme::changed, this, &Panadapter::applyTheme);
 
     // Context menu for notch filters
     notchFilterDeleteAction = new QAction(tr("&Delete"), this);
@@ -705,6 +717,17 @@ void Panadapter::resizeEvent(QResizeEvent *event)
     //    drawUpdatedNotchFilter(2);
     //******************************
 }
+
+void Panadapter::applyTheme(void)
+{
+    QLinearGradient gradient(0, 0, 0, height());
+    gradient.setColorAt(0, Theme::colors().panTop);
+    gradient.setColorAt(1, Theme::colors().panBottom);
+    panadapterScene->setBackgroundBrush(gradient);
+    redrawItems();
+    panadapterScene->update();
+}
+
 
 void Panadapter::redrawItems(void)
 {
@@ -1097,7 +1120,7 @@ void Panadapter::drawCursor(int vfo, bool disable)
     if (vfo == 1)
     {
         cursorX = (2000/2)+offset*zoom_factor;
-        pen = QPen(QBrush(Qt::red,Qt::SolidPattern), 1);
+        pen = QPen(QBrush(Theme::colors().cursor, Qt::SolidPattern), 1);
     }
     qDebug("offset: %d    curs: %d", offset, cursorX);
     lineObject *cursor = new lineObject(panadapterScene, QPoint(cursorX, splitViewBoundary), QPoint(cursorX,0), pen);
@@ -1128,7 +1151,7 @@ void Panadapter::drawFilter(int vfo, bool disable)
     {
         filterLeft = 2000/2 + (float)(filterLow+LO_offset)* 2000.0*zoom_factor/(float)sampleRate;
         filterRight = 2000/2 + (float)(filterHigh+LO_offset) * 2000.0*zoom_factor/(float)sampleRate;
-        color = Qt::gray;
+        color = Theme::colors().filter;
         //   qDebug("FL: %d  FR: %d", filterLow, filterHigh);
     }
 
@@ -1161,7 +1184,7 @@ void Panadapter:: drawNotchFilter(int vfo, int index, bool disable)
     {
         filterLeft =  2000/2 + (float)(notchFilterFO[index]-frequency+LO_offset-(notchFilterBW[index]/2))*2000.0*zoom_factor/(float)sampleRate;
         filterRight =  2000/2 + (float)(notchFilterFO[index]-frequency+LO_offset+(notchFilterBW[index]/2))*2000.0*zoom_factor/(float)sampleRate;
-        color = Qt::green;
+        color = Theme::colors().notch;
         //       qDebug("NFL: %d  NFR: %d", filterLeft, filterRight);
     }
 
@@ -1200,7 +1223,7 @@ void Panadapter:: drawUpdatedNotchFilter(int vfo)
         {
             filterLeft =  2000/2 + (float)(notchFilterFO[index]-frequency+LO_offset-(notchFilterBW[index]/2))*2000.0*zoom_factor/(float)sampleRate;
             filterRight =  2000/2 + (float)(notchFilterFO[index]-frequency+LO_offset+(notchFilterBW[index]/2))*2000.0*zoom_factor/(float)sampleRate;
-            color = Qt::green;
+            color = Theme::colors().notch;
             //      qDebug("NFL: %d  NFR: %d", filterLeft, filterRight);
         }
 
@@ -1235,18 +1258,23 @@ void Panadapter::drawdBmLines(void)
         int num = spectrumHigh - i * 20;
         int y = (int) floor((spectrumHigh - num) * (splitViewBoundary) / V);
 
-        lineObject *lineItem = new lineObject(panadapterScene, QPoint(0,y), QPoint(2000,y), QPen(QColor(255,255,255,128), 1,Qt::DotLine));
+        lineObject *lineItem = new lineObject(panadapterScene, QPoint(0,y), QPoint(2000,y), QPen(Theme::colors().grid, 1, Qt::DotLine));
         panadapterScene->addItem(lineItem);
         lineItem->update();
         panadapterScene->sceneItems.insert(QString("dl%1").arg(dbmLines), lineItem);
 
-        textObject *textItem = new textObject(panadapterScene, QString::number(num)+" dBm", QPoint(abs(mapToScene(3,y).x())+3,y), Qt::green);
+        textObject *textItem = new textObject(panadapterScene, QString::number(num)+" dBm", QPoint(abs(mapToScene(3,y).x())+3,y), Theme::colors().scaleText);
         panadapterScene->addItem(textItem);
         textItem->update();
 
         panadapterScene->sceneItems.insert(QString("dt%1").arg(dbmLines), textItem);
         dbmLines++;
     }
+
+    // the squelch line's position depends on the same scale and height (it
+    // was left where it was when squelch went on before the layout settled)
+    if (squelch)
+        drawSquelch();
 }
 
 // KD0OSS
@@ -1283,13 +1311,13 @@ void Panadapter::drawFrequencyLines(void)
             if ((f % lineStep)<(long long)hzPerPixel)
             {
                 //     qDebug("height: %d", height());
-                lineObject *lineItem = new lineObject(panadapterScene, QPoint(i-2,splitViewBoundary), QPoint(i-2,0), QPen(QColor(255,255,255,128), 1,Qt::DotLine));
+                lineObject *lineItem = new lineObject(panadapterScene, QPoint(i-2,splitViewBoundary), QPoint(i-2,0), QPen(Theme::colors().grid, 1, Qt::DotLine));
                 panadapterScene->addItem(lineItem);
                 lineItem->update();
                 panadapterScene->sceneItems.insert(QString("fl%1").arg(freqLines), lineItem);
 
                 text = QString("%1.%2").arg(f/1000000).arg(f%1000000/10000, 2, 10, QChar('0'));
-                textObject *textItem = new textObject(panadapterScene, text, QPoint(i-2,(splitViewBoundary)-10), Qt::lightGray);
+                textObject *textItem = new textObject(panadapterScene, text, QPoint(i-2,(splitViewBoundary)-10), Theme::colors().freqText);
                 panadapterScene->addItem(textItem);
                 textItem->update();
                 panadapterScene->sceneItems.insert(QString("ft%1").arg(freqLines), textItem);
@@ -1329,7 +1357,7 @@ void Panadapter::drawBandLimits(void)
         if ((min_display<band_min)&&(max_display>band_min))
         {
             i = (band_min-min_display)/(long long)hzPerPixel;
-            lineObject *lineItem = new lineObject(panadapterScene, QPoint(i,splitViewBoundary), QPoint(i,0), QPen(Qt::red, 2,Qt::DotLine));
+            lineObject *lineItem = new lineObject(panadapterScene, QPoint(i,splitViewBoundary), QPoint(i,0), QPen(Theme::colors().limit, 2, Qt::DotLine));
             panadapterScene->addItem(lineItem);
             lineItem->update();
             panadapterScene->sceneItems.insert(QString("bl0"), lineItem);
@@ -1337,7 +1365,7 @@ void Panadapter::drawBandLimits(void)
         if ((min_display<band_max)&&(max_display>band_max))
         {
             i = (band_max-min_display)/(long long)hzPerPixel;
-            lineObject *lineItem = new lineObject(panadapterScene, QPoint(i+1,splitViewBoundary), QPoint(i+1,0), QPen(Qt::red, 2,Qt::DotLine));
+            lineObject *lineItem = new lineObject(panadapterScene, QPoint(i+1,splitViewBoundary), QPoint(i+1,0), QPen(Theme::colors().limit, 2, Qt::DotLine));
             panadapterScene->addItem(lineItem);
             lineItem->update();
             panadapterScene->sceneItems.insert(QString("bl1"), lineItem);
@@ -1363,11 +1391,11 @@ void Panadapter::drawSquelch(void)
     if (settingSquelch || showSquelchControl)
     {
         squelchY = (int) floor(((float) spectrumHigh - squelchVal)*(float)(splitViewBoundary) / (float) (spectrumHigh - spectrumLow));
-        lineObject *lineItem = new lineObject(panadapterScene, QPoint(0,squelchY), QPoint(2000,squelchY), QPen(Qt::red, 1,Qt::DashLine));
+        lineObject *lineItem = new lineObject(panadapterScene, QPoint(0,squelchY), QPoint(2000,squelchY), QPen(Theme::colors().limit, 1, Qt::DashLine));
         panadapterScene->addItem(lineItem);
         lineItem->update();
         text = "Squelch";
-        textObject *textItem = new textObject(panadapterScene, text, QPoint(2000-48,squelchY), Qt::red);
+        textObject *textItem = new textObject(panadapterScene, text, QPoint(2000-48,squelchY), Theme::colors().limit);
         panadapterScene->addItem(textItem);
         textItem->update();
         panadapterScene->sceneItems.insert("sl", lineItem);
@@ -1376,11 +1404,11 @@ void Panadapter::drawSquelch(void)
     else if (squelch)
     {
         squelchY = (int) floor(((float) spectrumHigh - squelchVal)*(float)(splitViewBoundary) / (float) (spectrumHigh - spectrumLow));
-        lineObject *lineItem = new lineObject(panadapterScene, QPoint(0,squelchY), QPoint(2000,squelchY), QPen(Qt::red, 1,Qt::DashLine));
+        lineObject *lineItem = new lineObject(panadapterScene, QPoint(0,squelchY), QPoint(2000,squelchY), QPen(Theme::colors().limit, 1, Qt::DashLine));
         panadapterScene->addItem(lineItem);
         lineItem->update();
         text = "Squelch";
-        textObject *textItem = new textObject(panadapterScene, text, QPoint(2000-48,squelchY), Qt::red);
+        textObject *textItem = new textObject(panadapterScene, text, QPoint(2000-48,squelchY), Theme::colors().limit);
         panadapterScene->addItem(textItem);
         textItem->update();
         panadapterScene->sceneItems.insert("sl", lineItem);
@@ -1933,66 +1961,14 @@ void waterfallObject::updateWaterfall(char* buffer, int length, int starty)
 
 uint waterfallObject::calculatePixel(int sample)
 {
-    // simple gray scale
-    //        int v=((int)sample-waterfallLow)*255/(waterfallHigh-waterfallLow);
-    //
-    //        if(v<0) v=0;
-    //        if(v>255) v=255;
-    //
-    //        int pixel=(255<<24)+(v<<16)+(v<<8)+v;
-    //        return pixel;
+    // the theme's colour map (Classic keeps QtRadio's original one)
+    const ThemeColors &t = Theme::colors();
 
-    int R,G,B;
-    if (sample<waterfallLow) {
-        R=colorLowR;
-        G=colorLowG;
-        B=colorLowB;
-    } else if (sample>waterfallHigh) {
-        R=colorHighR;
-        G=colorHighG;
-        B=colorHighB;
-    } else {
-        float range=waterfallHigh-waterfallLow;
-        float offset=sample-waterfallLow;
-        float percent=offset/range;
-        if (percent<(2.0f/9.0f)) {
-            float local_percent = percent / (2.0f/9.0f);
-            R = (int)((1.0f-local_percent)*colorLowR);
-            G = (int)((1.0f-local_percent)*colorLowG);
-            B = (int)(colorLowB + local_percent*(255-colorLowB));
-        } else if (percent<(3.0f/9.0f)) {
-            float local_percent = (percent - 2.0f/9.0f) / (1.0f/9.0f);
-            R = 0;
-            G = (int)(local_percent*255);
-            B = 255;
-        } else if (percent<(4.0f/9.0f)) {
-            float local_percent = (percent - 3.0f/9.0f) / (1.0f/9.0f);
-            R = 0;
-            G = 255;
-            B = (int)((1.0f-local_percent)*255);
-        } else if (percent<(5.0f/9.0f)) {
-            float local_percent = (percent - 4.0f/9.0f) / (1.0f/9.0f);
-            R = (int)(local_percent*255);
-            G = 255;
-            B = 0;
-        } else if (percent<(7.0f/9.0f)) {
-            float local_percent = (percent - 5.0f/9.0f) / (2.0f/9.0f);
-            R = 255;
-            G = (int)((1.0f-local_percent)*255);
-            B = 0;
-        } else if (percent<(8.0f/9.0f)) {
-            float local_percent = (percent - 7.0f/9.0f) / (1.0f/9.0f);
-            R = 255;
-            G = 0;
-            B = (int)(local_percent*255);
-        } else {
-            float local_percent = (percent - 8.0f/9.0f) / (1.0f/9.0f);
-            R = (int)((0.75f + 0.25f*(1.0f-local_percent))*255.0f);
-            G = (int)(local_percent*255.0f*0.5f);
-            B = 255;
-        }
-    }
-
-    int pixel = (255 << 24)+(R << 16)+(G << 8) + B;
-    return pixel;
+    if (sample < waterfallLow)
+        return t.wfBelow.rgb();
+    if (sample > waterfallHigh || waterfallHigh <= waterfallLow)
+        return t.wfAbove.rgb();
+    int n = t.wfLut.size();
+    int i = (int)((float)(sample - waterfallLow) / (float)(waterfallHigh - waterfallLow) * (n - 1));
+    return t.wfLut[qBound(0, i, n - 1)];
 }

@@ -27,6 +27,7 @@
 #include <QTimer>
 #include <QThread>
 #include <QMessageBox>
+#include <QProcess>
 
 #include "UI.h"
 #include "Connection.h"
@@ -49,11 +50,15 @@
 #include "sdr1000frame.h"
 #include "hackrfoneframe.h"
 #include "flexframe.h"
+#include "Theme.h"
+#include <QActionGroup>
+#include <QSplitter>
 
 
 UI::UI(const QString server)
 {
     widget.setupUi(this);
+    buildThemeMenu();
 
     servers = 0;
     servername = "Unknown";
@@ -72,6 +77,8 @@ UI::UI(const QString server)
     audio_sample_rate = 48000;
     audio_channels = 1;
     audioinput = new AudioInput;
+    // QtRadio's own mic gain (the Front Panel MIC slider), in every layout
+    audioinput->setMicGain(QSettings("FreeSDR", "QtRadioII").value("UI/mic_gain_local", 0).toInt());
     configure.initMicDevices(audioinput);
     mic_buffer_count = 0;
     mic_frame_count = 0;
@@ -81,6 +88,7 @@ UI::UI(const QString server)
     current_index = -1;
 
     isConnected = false;
+    widget.menuFilter->setEnabled(false);   // filters belong to a receiver: none until connected
     infotick = 0;
     infotick2 = 0;
     dspversion = 0;
@@ -360,7 +368,7 @@ void UI::currentReceiverChanged(int index)
         widget.ctlFrame->HideTX(false);
 
     updateModeMenu(radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[index].getMode());
-    updateFiltersMenu(radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[index].getFilter(), radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[index].getCurrentFilters());
+    updateFiltersMenu(radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[index].getFilter(), radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[index].getCurrentFilters());
 
     if (connection.rfstream[receiver_rfstream[current_index]].radio.bandscope_capable)
         widget.actionBandscope->setEnabled(true);
@@ -388,11 +396,28 @@ void UI::loadSettings()
     emit widget.ctlFrame->audioGainInitalized(gain);
     if (settings.contains("agc")) agc=settings.value("agc").toInt();
     if (settings.contains("pwsmode")) pwsmode=settings.value("pwsmode").toInt();
+    // DSP switches; connecting sends them to every receiver
+    widget.actionNR->setChecked(settings.value("nr", widget.actionNR->isChecked()).toBool());
+    widget.actionNB->setChecked(settings.value("nb", widget.actionNB->isChecked()).toBool());
+    widget.actionSDROM->setChecked(settings.value("nb2", widget.actionSDROM->isChecked()).toBool());
+    widget.actionANF->setChecked(settings.value("anf", widget.actionANF->isChecked()).toBool());
+    widget.actionSquelchEnable->setChecked(settings.value("squelchOn", widget.actionSquelchEnable->isChecked()).toBool());
+    settings.endGroup();
+
+    settings.beginGroup("AudioEqualizer");
+    widget.rxEqEnableCB->setChecked(settings.value("rxEqEnabled", false).toBool());
+    widget.txEqEnableCB->setChecked(settings.value("txEqEnabled", false).toBool());
     settings.endGroup();
 
     settings.beginGroup("mainWindow");
     if (configure.getGeometryState())
         restoreGeometry(settings.value("geometry").toByteArray());
+    if (QSplitter *split = findChild<QSplitter *>("fpSplit"))
+        if (settings.contains("frontPanelSplit"))
+            split->restoreState(settings.value("frontPanelSplit").toByteArray());
+    if (QSplitter *split = findChild<QSplitter *>("fpBottomSplit"))
+        if (settings.contains("frontPanelBottomSplit"))
+            split->restoreState(settings.value("frontPanelBottomSplit").toByteArray());
     settings.endGroup();
     widget.vfoFrame->readSettings(&settings);
 
@@ -435,11 +460,21 @@ void UI::saveSettings()
     settings.beginGroup("UI");
     settings.setValue("gain", gain);
     settings.setValue("agc", agc);
+    settings.setValue("nr", widget.actionNR->isChecked());
+    settings.setValue("nb", widget.actionNB->isChecked());
+    settings.setValue("nb2", widget.actionSDROM->isChecked());
+    settings.setValue("anf", widget.actionANF->isChecked());
+    settings.setValue("squelchOn", widget.actionSquelchEnable->isChecked());
+    settings.remove("selectedReceiver");    // no longer used: QtRadio starts on Receiver 0
 //    settings.setValue("squelch", squelchValue);
     settings.endGroup();
 
     settings.beginGroup("mainWindow");
     settings.setValue("geometry", saveGeometry());
+    if (QSplitter *split = findChild<QSplitter *>("fpSplit"))     // Front Panel divider
+        settings.setValue("frontPanelSplit", split->saveState());
+    if (QSplitter *split = findChild<QSplitter *>("fpBottomSplit"))   // radio panel | bandscope
+        settings.setValue("frontPanelBottomSplit", split->saveState());
     settings.endGroup();
 
     settings.beginGroup("AudioEqualizer");
@@ -479,6 +514,13 @@ void UI::closeEvent(QCloseEvent* event)
 {
     Q_UNUSED(event);
     saveSettings();
+    // Each receiver's frequency, mode, filter, display levels and band
+    // memories: these used to be saved only by Disconnect, so closing
+    // QtRadio while connected lost them.
+    if (isConnected)
+        for (int r = 0; r < MAX_RADIOS; r++)
+            if (radio[r] != NULL)
+                radio[r]->saveAllSettings();
     if (servers)
     {
         servers->close();   // synchronous call, triggers a closeServer signal (see above)
@@ -569,7 +611,14 @@ void UI::actionDisconnect()
         if (radio[r] == NULL) continue;
 
         if (radio[r]->bandscope != NULL)
-             radio[r]->bandscope->close();
+        {
+            radio[r]->bandscope->close();
+            if (radio[r]->bandscope->parentWidget() != nullptr)     // built into the Front Panel
+            {
+                radio[r]->bandscope->deleteLater();
+                radio[r]->bandscope = NULL;
+            }
+        }
 
         for (int i=0;i<MAX_RECEIVERS;i++)
         {
@@ -709,6 +758,8 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
         if (!isConnected)
         {
             radio[r]->hardwareSet(widget.RadioScrollAreaWidgetContents);
+            if (activeLayout == "frontpanel")
+                fpUnfoldRadioPanel(radio[r]->hww);
             qDebug("**********Initialized hardware specific interface.\n");
         }
 
@@ -798,6 +849,7 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
         connect(&radio[r]->mode[x], &Mode::modeChanged, radio[r], &Radio::modeChanged);
 
         isConnected = true;
+        widget.menuFilter->setEnabled(true);
         frequency = radio[r]->frequency[x];
 
         // Check for receive/transmit pair
@@ -814,6 +866,13 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
                     static_cast<hackrfOneframe*>(radio[r]->hww)->currentTxRfstream = txrxPair[0];
                 if (radio[r]->hardwareType == "flex6000")
                     static_cast<FlexFrame*>(radio[r]->hww)->currentTxRfstream = txrxPair[0];
+            }
+            if (radio[r]->txp != NULL)          // replace any earlier TX spectrum
+            {
+                if (widget.txSpectrumView->scene() == radio[r]->txp->txpanadapterScene)
+                    widget.txSpectrumView->setScene(nullptr);
+                delete radio[r]->txp->txpanadapterScene;
+                delete radio[r]->txp;
             }
             radio[r]->txp = new TxPanadapter();
             widget.txSpectrumView->setScene(radio[r]->txp->txpanadapterScene);
@@ -954,11 +1013,13 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
         connection.sendCommand(command);
 
         radio[r]->rxp[x]->setFilter(low, high);
-        updateFilterMenu(radio[r]->filters[x].getFilter());
+        // the filter widths for this receiver's mode, and its filter ticked
+        // (only ticking it left the menu reading "Filter 0" .. "Filter 10")
+        updateFiltersMenu(radio[r]->filters[x].getFilter(), radio[r]->filters[x].getCurrentFilters());
 
         // start the audio
         audio_buffers=0;
-        actionGain(gain);
+        sendRxGain(stream, gain);
 
  //       if (!getenv("QT_RADIO_NO_LOCAL_AUDIO"))  //FIXME: this probably needs to be changed. Not exactly sure which audio this refers to.
         {
@@ -1023,6 +1084,13 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
         command.append((char)SETSQUELCHSTATE);
         command.append((int)widget.actionSquelchEnable->isChecked());
         connection.sendCommand(command);
+        if (widget.actionSquelchEnable->isChecked())
+        {
+            squelch = true;
+            radio[r]->squelch = true;
+            radio[r]->rxp[x]->setSquelchVal(radio[r]->squelchValue[x]);
+            radio[r]->rxp[x]->setSquelch(true);
+        }
 
         command.clear();
         command.append((char)stream);
@@ -1040,6 +1108,12 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
         command.append((char)stream);
         command.append((char)SETNB);
         command.append((int)widget.actionNB->isChecked());
+        connection.sendCommand(command);
+
+        command.clear();
+        command.append((char)stream);
+        command.append((char)SETNB2);
+        command.append((int)widget.actionSDROM->isChecked());
         connection.sendCommand(command);
 
         command.clear();
@@ -1139,6 +1213,26 @@ void UI::connected(bool *rx_active, int8_t *rxstreams, int8_t *txrxPair, bool *l
     connection.sendCommand(command);
     qDebug("Radio fully initialized.\n");
     kickDisplay.start(1000);
+
+    // built-in bandscope: a moment later, once the radio is sending (asked
+    // for straight away, dspserver can't yet pass the request to the radio)
+    QTimer::singleShot(1500, this, &UI::fpShowBandscope);
+
+    // start on Receiver 0 (setting up the receivers leaves the last one selected)
+    if (x > 1 && current_index != 0)
+        widget.vfoFrame->setCurrentReceiver(0);
+
+    // saved equalizer switches (the EQ settings themselves are the radio's)
+    for (int r = 0; r < MAX_RADIOS; r++)
+    {
+        if (radio[r] == NULL)
+            continue;
+        if (widget.rxEqEnableCB->isChecked())
+            for (int i = 0; i < radio[r]->activeReceivers; i++)
+                radio[r]->enableRxEq(i, true);
+    }
+    if (widget.txEqEnableCB->isChecked())
+        enableTxEq(true);
 } // end connected
 
 
@@ -1149,6 +1243,12 @@ void UI::disconnected(QString message)
 
     connection_valid = false;
     isConnected = false;
+    widget.menuFilter->setEnabled(false);
+    if (fpBandscopeNote != nullptr)
+    {
+        fpBandscopeNote->setText("Connect to a radio to see its bandscope");
+        fpBandscopeNote->show();
+    }
     configure.thisuser = "none";
     configure.thispass = "none";
     servername = "";
@@ -1185,6 +1285,16 @@ void UI::disconnected(QString message)
                 }
                 receiver_active[i] = false;
             }
+        }
+        // the TX spectrum is recreated on each connection; the old one must go
+        // too, or it stays subscribed to the theme and redraws a stale scene
+        if (radio[r]->txp != NULL)
+        {
+            if (widget.txSpectrumView->scene() == radio[r]->txp->txpanadapterScene)
+                widget.txSpectrumView->setScene(nullptr);
+            delete radio[r]->txp->txpanadapterScene;
+            delete radio[r]->txp;
+            radio[r]->txp = NULL;
         }
         delete radio[r];
         radio[r] = NULL;
@@ -1310,8 +1420,16 @@ void UI::micSendAudio(QQueue<qint16>* queue)
 
 void UI::enableBandscope(bool enable)
 {
+    // remember the user's choice: the built-in bandscope is started again on connect only if it was on
+    QSettings("FreeSDR", "QtRadioII").setValue("UI/frontpanel_bandscope", enable);
     if (current_index < 0) return;
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->enableBandscope(&spectrumConnection, enable);
+    // in the Front Panel layout it is built into the window, else a window
+    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->enableBandscope(&spectrumConnection, enable, fpBandscopeArea);
+    if (fpBandscopeNote != nullptr)
+    {
+        fpBandscopeNote->setText("Bandscope off (Radio menu)");
+        fpBandscopeNote->setVisible(!enable);
+    }
 } // end enableBandscope
 
 
@@ -1447,7 +1565,7 @@ void UI::actionCWL()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true; //Signals menu selection of mode so we use the default filter
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_CWL);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&cwlFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_CWL);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 } // end actionCWL
@@ -1458,7 +1576,7 @@ void UI::actionCWU()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_CWU);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&cwuFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_CWU);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 } // end actionCWU
@@ -1469,7 +1587,7 @@ void UI::actionLSB()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_LSB);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&lsbFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_LSB);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1480,7 +1598,7 @@ void UI::actionUSB()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_USB);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&usbFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_USB);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1491,7 +1609,7 @@ void UI::actionDSB()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_DSB);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&dsbFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_DSB);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1502,7 +1620,7 @@ void UI::actionAM()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_AM);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&amFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_AM);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1513,7 +1631,7 @@ void UI::actionSAM()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_SAM);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&samFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_SAM);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1524,7 +1642,7 @@ void UI::actionFMN()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_FM);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&fmnFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_FM);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1535,7 +1653,7 @@ void UI::actionDIGL()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_DIGL);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&diglFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_DIGL);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1546,7 +1664,7 @@ void UI::actionDIGU()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_DIGU);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&diguFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_DIGU);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1644,7 +1762,7 @@ void UI::actionFMW()
     if (current_index < 0) return;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = true;
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].setMode(current_index, receiver_rfstream[current_index], MODE_FMW);
-    radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].selectFilters(&fmwFilters);
+    // (the filter set follows the mode: Radio::modeChanged selects it)
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].setMode(MODE_FMW);
     radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->modeFlag[current_index] = false;
 }
@@ -1683,6 +1801,7 @@ void UI::removePlugins()
         pluginSeparator->deleteLater();
         pluginSeparator = nullptr;
     }
+    updateFrontPanelPluginModes();
 }
 
 
@@ -1728,11 +1847,16 @@ void UI::pluginList(QString xml)
     }
     if (!reg->plugins().isEmpty())
         printStatusBar(QString(" .. %1 protocol plugin%2. ").arg(reg->plugins().size()).arg(reg->plugins().size() == 1 ? "" : "s"));
+    updateFrontPanelPluginModes();
 }
 
 
 void UI::pluginStatus(int plugin, QString text)
 {
+    /* DEBUG: which panels get each status message */
+    qDebug() << "plugin status: plugin" << plugin << "frames" << pluginFrames.size()
+             << "first line" << text.section('\n', 0, 0);
+
     for (PluginFrame *f : pluginFrames)
     {
         if (f->pluginId() == plugin)
@@ -2262,16 +2386,26 @@ void UI::actionRecord()
 void UI::actionGain(int g)
 {
     if (current_index < 0) return;
-    QByteArray command;
-    //    setGain(false);
     gain = g;
-    //    setGain(true);
-    command.clear();
-    command.append((char)currentRxRfstream);
+    sendRxGain(currentRxRfstream, g);
+} // end actionGain
+
+
+// Audio gain (percent) for one receiver's stream. While connecting this is
+// sent to each receiver as it is set up: actionGain() can't be used there,
+// as current_index is still -1 for the first receiver, which then kept
+// dspserver's start-up gain (5%).
+void UI::sendRxGain(int8_t stream, int g)
+{
+    QByteArray command;
+
+    if (stream < 0)
+        return;
+    command.append((char)stream);
     command.append((char)SETRXOUTGAIN);
     command.append(QString("%1").arg(g).toUtf8());
     connection.sendCommand(command);
-} // end actionGain
+} // end sendRxGain
 
 
 void UI::setAudioMuted(bool enabled)
@@ -2434,12 +2568,20 @@ void UI::preAGCFiltersChanged(bool tmp)
 
 void UI::actionBookmark()
 {
-    QString strFrequency=stringFrequency(frequency);
+    if (current_index < 0) return;
+    // the selected receiver's values, not the UI's last-set frequency (which may be the other VFO's)
+    auto *r = radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id];
+    bookmarkFrequency = r->band[current_index].getFrequency();
+    bookmarkBand = r->band[current_index].getBand();
+    bookmarkMode = r->mode[current_index].getMode();
+    bookmarkFilter = r->filters[current_index].getFilter();
+    QString strFrequency=stringFrequency(bookmarkFrequency);
     bookmarkDialog.setTitle(strFrequency);
-//    bookmarkDialog.setBand(band.getStringBand());
     bookmarkDialog.setFrequency(strFrequency);
-//    bookmarkDialog.setMode(mode.getStringMode());
-//    bookmarkDialog.setFilter(filters.getText());
+    bookmarkDialog.setBand(r->band[current_index].getStringBand(bookmarkBand));
+    bookmarkDialog.setMode(r->mode[current_index].getStringMode(bookmarkMode));
+    FiltersBase *currentFilters = r->filters[current_index].getCurrentFilters();
+    bookmarkDialog.setFilter(currentFilters != nullptr ? currentFilters->getText(bookmarkFilter) : QString());
     bookmarkDialog.show();
 }
 
@@ -2449,10 +2591,10 @@ void UI::addBookmark()
     qDebug() << "addBookmark";
     Bookmark* bookmark=new Bookmark();
     bookmark->setTitle(bookmarkDialog.getTitle());
-//    bookmark->setBand(band.getBand());
-//    bookmark->setFrequency(band.getFrequency());
-//    bookmark->setMode(mode.getMode());
-//    bookmark->setFilter(filters.getFilter());
+    bookmark->setBand(bookmarkBand);
+    bookmark->setFrequency(bookmarkFrequency);
+    bookmark->setMode(bookmarkMode);
+    bookmark->setFilter(bookmarkFilter);
     bookmarks.add(bookmark);
     bookmarks.buildMenu(widget.menuView_Bookmarks);
 }
@@ -2614,6 +2756,10 @@ void UI::getMeterValue(int8_t index, float s, float f, float r)
 {
     if (index != current_index) return;
  //   qDebug("sMeter: %f\n", m);
+    int8_t stream = receiver_rfstream[current_index];
+    int radio_id = connection.rfstream[stream].radio.radio_id;
+    if (radio_id >= 0 && radio_id < MAX_RADIOS && radio[radio_id] != NULL)
+        widget.sMeterFrame->sMeterMain->setVhf(radio[radio_id]->frequency[current_index] > SMETER_VHF_HZ);
     widget.sMeterFrame->meter0 = s;
     widget.sMeterFrame->meter1 = f;
     widget.sMeterFrame->meter2 = r;
@@ -2648,6 +2794,12 @@ void UI::printStatusBar(QString message)
     modeInfo.setText(description + "  " + radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].getStringMem()+
             ", " + radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].getStringMode()+", " +
             radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].getText()+message);
+    if (fpStatus != nullptr)    // Front Panel LCD: mode, filter, band memory, receiver
+        fpStatus->setText(QString("%1    FIL %2    %3    RX%4")
+            .arg(radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->mode[current_index].getStringMode(),
+                 radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->filters[current_index].getText(),
+                 radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->band[current_index].getStringMem())
+            .arg(current_index));
     lastFreq = frequency;
 }
 
@@ -2662,9 +2814,13 @@ void UI::slaveSetMode(int m)
 // dspserver's last frequency (the QINFO answer, asked for on connecting):
 // tune to it the same way as the VFO, so the radio, the displays and the
 // band memory agree.  Usually it is the frequency we just set ourselves.
-void UI::slaveSetFrequency(long long freq)
+// The answer is for one stream (dspserver's last frequency is the one set
+// just before the question): apply it only while that receiver is selected,
+// so it can't retune another receiver.
+void UI::slaveSetFrequency(long long freq, int stream)
 {
     if (current_index < 0 || freq <= 0) return;
+    if (stream >= 0 && stream != receiver_rfstream[current_index]) return;
     if (freq == radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->frequency[current_index])
         return;
     frequencyChanged(freq);
@@ -2974,38 +3130,29 @@ void UI::actionConnectNow(QString IP)
 void UI::actionSquelch()
 {
     if (current_index < 0) return;
-    if (squelch)
+    // The action is checkable, so it has already toggled: follow it rather
+    // than a separate flag (which squelch restored at start-up didn't set).
+    bool on = widget.actionSquelchEnable->isChecked();
+    Radio *r = radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id];
+    QByteArray command;
+
+    squelch = on;
+    r->squelch = on;
+    if (on)
     {
-        squelch = false;
-        radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->squelch = false;
-        QByteArray command;
-        command.clear();
-        command.append((char)currentRxRfstream);
-        command.append((char)SETSQUELCHSTATE);
-        command.append((char)0);
-        connection.sendCommand(command);
-        radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->rxp[current_index]->setSquelch(true);
-        widget.actionSquelchEnable->setChecked(false);
-    }
-    else
-    {
-        squelch = true;
-        radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->squelch = true;
-        QByteArray command;
-        command.clear();
         command.append((char)currentRxRfstream);
         command.append((char)SETSQUELCHVAL);
         command.append(QString("%1").arg(squelchValue).toUtf8());
         connection.sendCommand(command);
         command.clear();
-        command.append((char)currentRxRfstream);
-        command.append((char)SETSQUELCHSTATE);
-        command.append((char)1);
-        connection.sendCommand(command);
-        radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->rxp[current_index]->setSquelch(true);
-        radio[connection.rfstream[receiver_rfstream[current_index]].radio.radio_id]->rxp[current_index]->setSquelchVal(squelchValue);
-        widget.actionSquelchEnable->setChecked(true);
     }
+    command.append((char)currentRxRfstream);
+    command.append((char)SETSQUELCHSTATE);
+    command.append((char)(on ? 1 : 0));
+    connection.sendCommand(command);
+    if (on)
+        r->rxp[current_index]->setSquelchVal(squelchValue);
+    r->rxp[current_index]->setSquelch(on);     // shows or removes the threshold line
 }
 
 
@@ -3483,7 +3630,10 @@ Radio::Radio(int8_t index, ServerConnection *connection)
     QSettings settings("FreeSDR", "QtRadioII");
     for (int i=0;i<MAX_RECEIVERS;i++)
     {
-        band[i].loadSettings(&settings);
+        // each receiver has its own band memories; a receiver without any yet
+        // starts from the shared ones (all receivers used those before)
+        QString group = bandGroup(i);
+        band[i].loadSettings(&settings, settings.childGroups().contains(group) ? group : QString("Band"));
         receiver_active[i] = false;
         receiver_rfstream[i] = -1;
         fps[i] = 15;
@@ -3566,8 +3716,21 @@ void Radio::saveAllSettings()
         saveSetting(QString("display"), QString("waterfalllow"), QString("%1").arg(rxp[index]->panadapterScene->waterfallItem->getLow()), index);
         QApplication::processEvents();
         saveSetting(QString("audio"), QString("squelch"), QString("%1").arg(squelchValue[index]), index);
+        saveSetting(QString("signal"), QString("filter"), QString("%1").arg(filters[index].getFilter()), index);
+        QSettings settings("FreeSDR", "QtRadioII");
+        band[index].writeSettings(&settings, bandGroup(index));
     }
 } // end saveAllSettings
+
+
+// Settings group of a receiver's band memories (receiver 0 of radio 0 keeps
+// the original "Band" group).
+QString Radio::bandGroup(int index) const
+{
+    if (radio_index == 0 && index == 0)
+        return QString("Band");
+    return QString("Band_radio%1_rx%2").arg(radio_index).arg(index);
+} // end bandGroup
 
 
 void Radio::sendCommand(QByteArray command)
@@ -3602,7 +3765,9 @@ void Radio::initializeReceiver(RFSTREAM *rfs)
         connect(rxp[activeReceivers], &Panadapter::send_spectrum_command, this, &Radio::sendCommand);
         connect(rxp[activeReceivers], &Panadapter::frequencyMoved, this, &Radio::frequencyMoved);
 
-        band[activeReceivers].initBand(activeReceivers, currentRxRfstream, BAND_GEN);
+        // the band it was on when QtRadio closed (GEN if none was saved)
+        band[activeReceivers].initBand(activeReceivers, currentRxRfstream,
+                                       band[activeReceivers].hasSavedBand() ? band[activeReceivers].getBand() : BAND_GEN);
 //        frequency[activeReceivers] = 100000000LL;
 //        band[activeReceivers].setFrequency(frequency[activeReceivers]);
 
@@ -3673,10 +3838,16 @@ void Radio::initializeReceiver(RFSTREAM *rfs)
         mode[activeReceivers].setMode(activeReceivers, receiver_rfstream[activeReceivers], ret.toInt());
         band[activeReceivers].setMode(ret.toInt());
         rxp[activeReceivers]->setMode(mode[activeReceivers].getStringMode());
+
+        // the filter it last used (else the band memory's)
+        ret = loadSetting(QString("signal"), QString("filter"), activeReceivers);
+        int filter = (ret != "na") ? ret.toInt() : band[activeReceivers].getFilter();
+        filters[activeReceivers].selectFilter(filter);
+        band[activeReceivers].setFilter(filters[activeReceivers].getFilter());
         settingsTimer[activeReceivers].setSingleShot(true);
   //      connect(&settingsTimer[activeReceivers], SIGNAL(timeout()), this, SLOT(saveAllSettings()));
 
-        ret = loadSetting(QString("signal"), QString("squelch"), activeReceivers);
+        ret = loadSetting(QString("audio"), QString("squelch"), activeReceivers);   // saved under "audio"
         if (ret != "na")
             squelchValue[activeReceivers] = ret.toFloat();
     }
@@ -3841,13 +4012,17 @@ void Radio::filtersChanged(int8_t index, FiltersBase* previousFilters, FiltersBa
 
     qDebug() << Q_FUNC_INFO<<":   1092 band.getFilter = " << band[index].getFilter() << ", modeFlag = " << modeFlag[index];
 
+    // Restore this receiver's filter from its band memory, except when the
+    // user changed the mode (then this receiver's last choice for the new
+    // mode stays). Selected per receiver: the set is shared with the radio's
+    // other receivers.
     if (!modeFlag[index])
     {
-        newFilters->selectFilter(band[index].getFilter()); //TODO Still not there yet
+        filters[index].selectFilter(band[index].getFilter());
         qDebug() << Q_FUNC_INFO << ":    Using the value from band.getFilter = " << band[index].getFilter();
     }
-
-    filters[index].selectFilter(filters[index].getFilter());
+    else
+        filters[index].selectFilter(filters[index].getFilter());
 
     rxp[index]->setFilter(filters[index].getText());
     emit printStatusBar(" .. Initial frequency. ");    //added by gvj
@@ -3862,6 +4037,8 @@ void Radio::filterChanged(int8_t index, int previousFilter,int newFilter)
     qDebug()<<Q_FUNC_INFO<< ":    previousFilter, newFilter" << previousFilter << ":" << newFilter;
 
     emit updateFilterMenu(newFilter);
+    // refresh the filter shown in the status bar and the Front Panel LCD
+    emit printStatusBar(" .. filter changed. ");
     if (receiver_active[index] != true) return;
 
     int low, high;
@@ -3975,9 +4152,14 @@ void Radio::frequencyChanged(int8_t index, long long f)
         rxp[index]->setFrequency(frequency[index]);
  //   widget.vfoFrame->setFrequency(frequency[connection->rfstream[stream].index]);
     //    widget.waterfallView->setFrequency(frequency);
-    emit updateVFO(f);
-    emit updateBandMenu(band[index].getBand());
-    emit printStatusBar(" ..  frequency changed. ");    //added by gvj
+    // the VFO display and band buttons show the selected receiver only (the
+    // display refresh after connecting tunes every receiver in turn)
+    if (selectedIndex < 0 || index == selectedIndex)
+    {
+        emit updateVFO(f);
+        emit updateBandMenu(band[index].getBand());
+        emit printStatusBar(" ..  frequency changed. ");    //added by gvj
+    }
     qDebug("Frequency changed for stream: %d\n", receiver_rfstream[index]);
     settingsTimer[index].start(3000);
     if (index == 0)
@@ -4330,13 +4512,24 @@ bool Radio::rigGetPTT(void)
 } // end rigGetPTT
 
 
-void Radio::enableBandscope(SpectrumConnection *connection, bool enable)
+void Radio::enableBandscope(SpectrumConnection *connection, bool enable, QWidget *host)
 {
     if (enable)
     {
         if (bandscope == NULL)
-            bandscope = new Bandscope(connection);
-        connect(bandscope, &Bandscope::closeBandScope, this, &Radio::closeBandScope);
+        {
+            bandscope = new Bandscope(connection, host);
+            connect(bandscope, &Bandscope::closeBandScope, this, &Radio::closeBandScope, Qt::UniqueConnection);
+            if (host != nullptr)
+            {
+                // built into the window: any size the layout gives it
+                bandscope->setMinimumSize(0, 0);
+                bandscope->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+                bandscope->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+                if (host->layout() != nullptr)
+                    host->layout()->addWidget(bandscope);
+            }
+        }
         bandscope->setWindowTitle("QtRadioNG Bandscope");
         bandscope->rfstream = MAX_RFSTREAMS - 1 - radio_index;
         bandscope->radio_id = radio_index;
@@ -4455,3 +4648,52 @@ void UI::tnfSetChecked(bool enabled)
 {
     widget.tnfButton->setChecked(enabled);
 } // end tnfSetChecked
+
+
+// View > Theme: Classic, Night Shift, Front Panel, Workspace. The choice is
+// applied at once and saved for the next start.
+void UI::buildThemeMenu(void)
+{
+    QSettings settings("FreeSDR", "QtRadioII");
+    Theme *theme = Theme::instance();
+    QMenu *viewMenu = new QMenu("&View", this);
+    QMenu *themeMenu = viewMenu->addMenu("&Theme");
+    QActionGroup *group = new QActionGroup(this);
+
+    widget.menubar->insertMenu(widget.menuHelp->menuAction(), viewMenu);
+    theme->apply(settings.value("theme", "classic").toString());
+    activeLayout = "classic";
+    if (theme->layout(theme->currentId()) == "frontpanel")
+        applyFrontPanelLayout();
+    for (const QString &id : theme->ids())
+    {
+        QAction *action = themeMenu->addAction(theme->title(id));
+        action->setCheckable(true);
+        action->setChecked(id == theme->currentId());
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, id]()
+        {
+            QSettings s("FreeSDR", "QtRadioII");
+            Theme::instance()->apply(id);
+            s.setValue("theme", id);
+            // colours change at once; a different window layout needs a restart
+            if (Theme::instance()->layout(id) != activeLayout)
+            {
+                QMessageBox box(QMessageBox::Information, "Theme",
+                    QString("The colours of %1 are applied now. Its window layout needs QtRadio "
+                            "to restart; you will connect to the radio again afterwards.")
+                        .arg(Theme::instance()->title(id)), QMessageBox::NoButton, this);
+                QPushButton *now = box.addButton("Restart now", QMessageBox::AcceptRole);
+                box.addButton("Later", QMessageBox::RejectRole);
+                box.exec();
+                if (box.clickedButton() == now)
+                {
+                    close();            // saves the settings and disconnects (closeEvent)
+                    QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                            QCoreApplication::arguments().mid(1));
+                    qApp->quit();
+                }
+            }
+        });
+    }
+}

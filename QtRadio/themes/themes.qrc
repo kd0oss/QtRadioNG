@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+<qresource prefix="/themes">
+    <file>classic.qss</file>
+    <file>night.qss</file>
+    <file>frontpanel.qss</file>
+    <file>workspace.qss</file>
+</qresource>
+</RCC>

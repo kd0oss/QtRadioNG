@@ -100,11 +100,21 @@ bool flex_discover(const char *want_serial, int timeout_s, FLEX_RADIO_INFO *info
 
         if (n <= 0)
             continue;
-        if (!vita_parse(buf, (size_t)n, &p) || p.packet_class != VITA_PCC_DISCOVERY)
-            continue;
-        size_t len = p.payload_bytes < sizeof(text) - 1 ? p.payload_bytes : sizeof(text) - 1;
-        memcpy(text, p.payload, len);
+        // A SmartSDR radio broadcasts its discovery record as plain ASCII
+        // "key=value" pairs, not as a VITA-49 frame (AetherSDR parses it the
+        // same way).  Accept that first; a VITA-49 discovery frame is still
+        // understood in case a firmware sends one.
+        size_t len = (size_t)n < sizeof(text) - 1 ? (size_t)n : sizeof(text) - 1;
+        memcpy(text, buf, len);
         text[len] = '\0';
+        if (strstr(text, "serial=") == NULL)
+        {
+            if (!vita_parse(buf, (size_t)n, &p) || p.packet_class != VITA_PCC_DISCOVERY)
+                continue;
+            len = p.payload_bytes < sizeof(text) - 1 ? p.payload_bytes : sizeof(text) - 1;
+            memcpy(text, p.payload, len);
+            text[len] = '\0';
+        }
 
         memset(info, 0, sizeof(*info));
         vita_kv(text, "model", info->model, sizeof(info->model));
