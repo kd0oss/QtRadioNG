@@ -19,9 +19,6 @@
 #include "reporter.h"
 
 #include <errno.h>
-#include <fcntl.h>
-#include <netdb.h>
-#include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -29,9 +26,29 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <sys/types.h>
+
+#ifdef _WIN32
+  #define WIN32_LEAN_AND_MEAN
+  #include <winsock2.h>
+  #include <ws2tcpip.h>
+  #include <windows.h>
+  #include <bcrypt.h>
+  #define poll WSAPoll
+  #define MSG_NOSIGNAL 0
+  typedef SOCKET sock_fd_t;
+  #define INVALID_SOCK INVALID_SOCKET
+  #define close_sock closesocket
+#else
+  #include <fcntl.h>
+  #include <netdb.h>
+  #include <poll.h>
+  #include <unistd.h>
+  #include <sys/socket.h>
+  #include <sys/types.h>
+  typedef int sock_fd_t;
+  #define INVALID_SOCK (-1)
+  #define close_sock close
+#endif
 
 #if !defined(REPORTER_TEST_PLAIN) && !defined(REPORTER_NO_TLS)
 #define REPORTER_USE_TLS 1
@@ -48,13 +65,17 @@
 #endif
 #define PATH_WS     "/socket.io/?EIO=4&transport=websocket"
 #define MODE_NAME   "RADEV1"              /* FreeDV's name for RADE V1 */
+#ifdef _WIN32
+#define OS_NAME     "windows"
+#else
 #define OS_NAME     "linux"
+#endif
 #define VERSION_TXT "QtRadio RADE plugin 0.1"
 
 #define RX_MAX       16384                /* bytes read from the socket, not yet parsed */
 #define PAYLOAD_MAX  8192                 /* one websocket frame */
 #define MSG_MAX      16384                /* a message from fragments */
-#define OUT_MAX      1024                  /* one packet we send (auth is the biggest) */
+#define OUT_MAX      1024                 /* one packet we send (auth is the biggest) */
 #define WAIT_OPEN_MS 10000                /* websocket upgrade and the open packet */
 #define CONNECT_MS   5000
 
@@ -113,11 +134,20 @@ static void sleep_stop(int ms)
     long long end = now_ms() + ms;
 
     while (!stop_req && now_ms() < end)
+    {
+#ifdef _WIN32
+        Sleep(50);
+#else
         poll(NULL, 0, 50);
+#endif
+    }
 } // end sleep_stop
 
 static bool rand_bytes(unsigned char *buf, size_t n)
 {
+#ifdef _WIN32
+    return BCryptGenRandom(NULL, buf, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#else
     FILE *f = fopen("/dev/urandom", "rb");
     bool ok;
 
@@ -126,6 +156,7 @@ static bool rand_bytes(unsigned char *buf, size_t n)
     ok = fread(buf, 1, n, f) == n;
     fclose(f);
     return ok;
+#endif
 } // end rand_bytes
 
 static void base64_encode(const unsigned char *in, size_t n, char *out)
@@ -212,7 +243,7 @@ static long long json_number(const char *json, const char *key, long long def)
 
 typedef struct
 {
-    int fd;
+    sock_fd_t fd;
 #ifdef REPORTER_USE_TLS
     SSL *ssl;
 #endif
@@ -220,44 +251,60 @@ typedef struct
     size_t rxlen;
 } link_t;
 
-/* blocking connect with a timeout; -1 when no address answers */
-static int tcp_open(const char *host, const char *port)
+/* blocking connect with a timeout; INVALID_SOCK when no address answers */
+static sock_fd_t tcp_open(const char *host, const char *port)
 {
     struct addrinfo hints, *res, *ai;
-    int fd = -1;
+    sock_fd_t fd = INVALID_SOCK;
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host, port, &hints, &res) != 0)
-        return -1;
-    for (ai = res; ai != NULL && fd < 0; ai = ai->ai_next)
+        return INVALID_SOCK;
+    for (ai = res; ai != NULL && fd == INVALID_SOCK; ai = ai->ai_next)
     {
-        int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-        int flags, rc;
+        sock_fd_t s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        int rc;
+        bool in_progress;
 
-        if (s < 0)
+        if (s == INVALID_SOCK)
             continue;
-        flags = fcntl(s, F_GETFL, 0);
+
+#ifdef _WIN32
+        u_long mode = 1;
+        ioctlsocket(s, FIONBIO, &mode);
+        rc = connect(s, ai->ai_addr, (int)ai->ai_addrlen);
+        in_progress = (rc == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK);
+#else
+        int flags = fcntl(s, F_GETFL, 0);
         fcntl(s, F_SETFL, flags | O_NONBLOCK);
         rc = connect(s, ai->ai_addr, ai->ai_addrlen);
-        if (rc == 0 || errno == EINPROGRESS)
+        in_progress = (rc < 0 && errno == EINPROGRESS);
+#endif
+
+        if (rc == 0 || in_progress)
         {
             struct pollfd pfd = { .fd = s, .events = POLLOUT };
             int err = 0;
             socklen_t len = sizeof(err);
 
             if (rc != 0 && (poll(&pfd, 1, CONNECT_MS) != 1 ||
-                getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0))
+                getsockopt(s, SOL_SOCKET, SO_ERROR, (char *)&err, &len) != 0 || err != 0))
             {
-                close(s);
+                close_sock(s);
                 continue;
             }
+#ifdef _WIN32
+            mode = 0;
+            ioctlsocket(s, FIONBIO, &mode); /* back to blocking; reads are polled */
+#else
             fcntl(s, F_SETFL, flags);       /* back to blocking; reads are polled */
+#endif
             fd = s;
         }
         else
-            close(s);
+            close_sock(s);
     }
     freeaddrinfo(res);
     return fd;
@@ -280,7 +327,7 @@ static bool tls_open(link_t *l, const char *host)
     l->ssl = SSL_new(tls_ctx);
     if (l->ssl == NULL)
         return false;
-    SSL_set_fd(l->ssl, l->fd);
+    SSL_set_fd(l->ssl, (int)l->fd);
     SSL_set_tlsext_host_name(l->ssl, host);
     SSL_set1_host(l->ssl, host);
     return SSL_connect(l->ssl) == 1;
@@ -297,9 +344,9 @@ static void link_close(link_t *l)
         l->ssl = NULL;
     }
 #endif
-    if (l->fd >= 0)
-        close(l->fd);
-    l->fd = -1;
+    if (l->fd != INVALID_SOCK)
+        close_sock(l->fd);
+    l->fd = INVALID_SOCK;
 } // end link_close
 
 /* all of buf, or false */
@@ -321,7 +368,7 @@ static bool link_write(link_t *l, const void *buf, size_t n)
         else
 #endif
         {
-            w = send(l->fd, p, n, MSG_NOSIGNAL);
+            w = send(l->fd, p, (int)n, MSG_NOSIGNAL);
             if (w <= 0)
                 return false;
         }
@@ -351,7 +398,7 @@ static int link_read(link_t *l, char *buf, size_t cap)
     }
 #endif
     {
-        ssize_t r = recv(l->fd, buf, cap, 0);
+        ssize_t r = recv(l->fd, buf, (int)cap, 0);
         return (r > 0) ? (int)r : -1;
     }
 } // end link_read
@@ -365,8 +412,16 @@ static bool link_fill(link_t *l, int timeout_ms)
     if (l->rxlen >= sizeof(l->rx))
         return false;
     k = poll(&pfd, 1, timeout_ms);
-    if (k < 0 && errno != EINTR)
-        return false;
+    if (k < 0)
+    {
+#ifdef _WIN32
+        if (WSAGetLastError() != WSAEINTR)
+            return false;
+#else
+        if (errno != EINTR)
+            return false;
+#endif
+    }
     if (k <= 0)
         return true;
     k = link_read(l, l->rx + l->rxlen, sizeof(l->rx) - l->rxlen);
@@ -634,11 +689,11 @@ static bool session(const char *call, const char *grid)
 
     if (s == NULL)
         return false;
-    s->link.fd = -1;
+    s->link.fd = INVALID_SOCK;
     s->ping_deadline = now_ms() + 60000;
 
     s->link.fd = tcp_open(HOST, PORT);
-    if (s->link.fd < 0)
+    if (s->link.fd == INVALID_SOCK)
         snprintf(s->why, sizeof(s->why), "no connection to %s", HOST);
 #ifdef REPORTER_USE_TLS
     else if (!tls_open(&s->link, HOST))
