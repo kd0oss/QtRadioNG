@@ -1,6 +1,8 @@
 /*
  * FreeDV Reporter client for the RADE plugin (see reporter.h).
  *
+ * Cross-platform: Linux (POSIX) and Windows (Win32 / Winsock2).
+ *
  * One thread holds the connection: TCP, TLS, the websocket upgrade, then the
  * Engine.IO / Socket.IO packets:
  *   server  0{json}                 open: ping times
@@ -16,27 +18,46 @@
  *          REPORTER_NO_TLS    (no OpenSSL: reporter_start() says so and fails)
  */
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <bcrypt.h>
+#include <wincrypt.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "Ws2_32.lib")
+#pragma comment(lib, "Bcrypt.lib")
+#pragma comment(lib, "Crypt32.lib")
+#endif
+#endif
+
 #include "reporter.h"
 
 #include <errno.h>
-#include <fcntl.h>
-#include <netdb.h>
-#include <poll.h>
-#include <pthread.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <netdb.h>
+#include <poll.h>
+#include <pthread.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#endif
 
 #if !defined(REPORTER_TEST_PLAIN) && !defined(REPORTER_NO_TLS)
 #define REPORTER_USE_TLS 1
 #include <openssl/err.h>
 #include <openssl/ssl.h>
+#include <openssl/x509.h>
 #endif
 
 #ifdef REPORTER_TEST_PLAIN
@@ -46,25 +67,70 @@
 #define HOST        "qso.freedv.org"
 #define PORT        "443"
 #endif
+
 #define PATH_WS     "/socket.io/?EIO=4&transport=websocket"
 #define MODE_NAME   "RADEV1"              /* FreeDV's name for RADE V1 */
+#ifdef _WIN32
+#define OS_NAME     "windows"
+#else
 #define OS_NAME     "linux"
+#endif
 #define VERSION_TXT "QtRadio RADE plugin 0.1"
 
 #define RX_MAX       16384                /* bytes read from the socket, not yet parsed */
 #define PAYLOAD_MAX  8192                 /* one websocket frame */
 #define MSG_MAX      16384                /* a message from fragments */
-#define OUT_MAX      1024                  /* one packet we send (auth is the biggest) */
+#define OUT_MAX      1024                 /* one packet we send (auth is the biggest) */
 #define WAIT_OPEN_MS 10000                /* websocket upgrade and the open packet */
 #define CONNECT_MS   5000
 
+/* ----------------------------------------------------- platform abstraction */
+
+#ifdef _WIN32
+typedef SOCKET sock_t;
+#define SOCK_INVALID INVALID_SOCKET
+#define sock_close(s) closesocket(s)
+
+typedef CRITICAL_SECTION mutex_t;
+static bool mu_ready = false;
+static void mu_init(mutex_t *m)
+{
+    if (!mu_ready)
+    {
+        InitializeCriticalSection(m);
+        mu_ready = true;
+    }
+}
+#define mu_lock(m)   do { mu_init(m); EnterCriticalSection(m); } while (0)
+#define mu_unlock(m) LeaveCriticalSection(m)
+
+typedef HANDLE thread_t;
+#define UNUSED_ATTR
+#else
+typedef int sock_t;
+#define SOCK_INVALID (-1)
+#define sock_close(s) close(s)
+
+typedef pthread_mutex_t mutex_t;
+#define mu_init(m)   ((void)0)
+#define mu_lock(m)   pthread_mutex_lock(m)
+#define mu_unlock(m) pthread_mutex_unlock(m)
+
+typedef pthread_t thread_t;
+#define UNUSED_ATTR __attribute__((unused))
+#endif
+
 /* ------------------------------------------------------------ shared state */
 
-static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_t       thread;
+#ifdef _WIN32
+static mutex_t mu;
+#else
+static mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+#endif
+static thread_t        thread;
 static bool            thread_on = false;      /* control thread only */
 static volatile bool   stop_req = false;
-static char            cur_call[16] __attribute__((unused)), cur_grid[16] __attribute__((unused));   /* control thread only */
+static char            cur_call[16] UNUSED_ATTR, cur_grid[16] UNUSED_ATTR;   /* control thread only */
 static reporter_log_fn log_fn = NULL;
 
 /* the state the thread sends; guarded by mu */
@@ -74,7 +140,7 @@ static char      status_msg[128] = "";
 static bool      freq_dirty = false, tx_dirty = false, msg_dirty = false;
 
 /* stations heard, waiting to be sent as rx_report; guarded by mu */
-#define RX_Q_MAX   8
+#define RX_Q_MAX    8
 #define RX_Q_AGE_MS 60000
 typedef struct
 {
@@ -84,6 +150,7 @@ typedef struct
 } rx_report_t;
 static rx_report_t rx_q[RX_Q_MAX];
 static int         rx_q_n = 0;
+
 /* RADE synced: the periodic rx_report carries this callsign and SNR; guarded by mu */
 static bool       rx_on = false;
 static char       rx_call[16] = "";
@@ -93,9 +160,13 @@ static int        rx_snr = 0;
 
 static long long now_ms(void)
 {
+#ifdef _WIN32
+    return (long long)GetTickCount64();
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000LL;
+#endif
 } // end now_ms
 
 /* one line for the log: no control characters, cut to fit */
@@ -123,17 +194,26 @@ static void sayf(const char *fmt, ...)
     say(text);
 } // end sayf
 
-static void sleep_stop(int ms) __attribute__((unused));
+static void sleep_stop(int ms) UNUSED_ATTR;
 static void sleep_stop(int ms)
 {
     long long end = now_ms() + ms;
 
     while (!stop_req && now_ms() < end)
+    {
+#ifdef _WIN32
+        Sleep(50);
+#else
         poll(NULL, 0, 50);
+#endif
+    }
 } // end sleep_stop
 
 static bool rand_bytes(unsigned char *buf, size_t n)
 {
+#ifdef _WIN32
+    return BCryptGenRandom(NULL, buf, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#else
     FILE *f = fopen("/dev/urandom", "rb");
     bool ok;
 
@@ -142,6 +222,7 @@ static bool rand_bytes(unsigned char *buf, size_t n)
     ok = fread(buf, 1, n, f) == n;
     fclose(f);
     return ok;
+#endif
 } // end rand_bytes
 
 static void base64_encode(const unsigned char *in, size_t n, char *out)
@@ -228,7 +309,7 @@ static long long json_number(const char *json, const char *key, long long def)
 
 typedef struct
 {
-    int fd;
+    sock_t fd;
 #ifdef REPORTER_USE_TLS
     SSL *ssl;
 #endif
@@ -236,29 +317,60 @@ typedef struct
     size_t rxlen;
 } link_t;
 
-/* blocking connect with a timeout; -1 when no address answers */
-static int tcp_open(const char *host, const char *port)
+/* blocking connect with a timeout; SOCK_INVALID when no address answers */
+static sock_t tcp_open(const char *host, const char *port)
 {
     struct addrinfo hints, *res, *ai;
-    int fd = -1;
+    sock_t fd = SOCK_INVALID;
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host, port, &hints, &res) != 0)
-        return -1;
-    for (ai = res; ai != NULL && fd < 0; ai = ai->ai_next)
-    {
-        int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-        int flags, rc;
+        return SOCK_INVALID;
 
-        if (s < 0)
+    for (ai = res; ai != NULL && fd == SOCK_INVALID; ai = ai->ai_next)
+    {
+        sock_t s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        int rc;
+        bool in_progress = false;
+
+        if (s == SOCK_INVALID)
             continue;
-        flags = fcntl(s, F_GETFL, 0);
+
+#ifdef _WIN32
+        u_long mode = 1;
+        ioctlsocket(s, FIONBIO, &mode);
+        rc = connect(s, ai->ai_addr, (int)ai->ai_addrlen);
+        if (rc == SOCKET_ERROR)
+        {
+            int werr = WSAGetLastError();
+            in_progress = (werr == WSAEWOULDBLOCK || werr == WSAEINPROGRESS);
+        }
+#else
+        int flags = fcntl(s, F_GETFL, 0);
         fcntl(s, F_SETFL, flags | O_NONBLOCK);
         rc = connect(s, ai->ai_addr, ai->ai_addrlen);
-        if (rc == 0 || errno == EINPROGRESS)
+        if (rc < 0)
+            in_progress = (errno == EINPROGRESS);
+#endif
+
+        if (rc == 0 || in_progress)
         {
+#ifdef _WIN32
+            WSAPOLLFD pfd = { .fd = s, .events = POLLOUT };
+            int err = 0;
+            int len = sizeof(err);
+
+            if (rc != 0 && (WSAPoll(&pfd, 1, CONNECT_MS) != 1 ||
+                getsockopt(s, SOL_SOCKET, SO_ERROR, (char *)&err, &len) != 0 || err != 0))
+            {
+                sock_close(s);
+                continue;
+            }
+            mode = 0;
+            ioctlsocket(s, FIONBIO, &mode);  /* back to blocking; reads are polled */
+#else
             struct pollfd pfd = { .fd = s, .events = POLLOUT };
             int err = 0;
             socklen_t len = sizeof(err);
@@ -266,14 +378,17 @@ static int tcp_open(const char *host, const char *port)
             if (rc != 0 && (poll(&pfd, 1, CONNECT_MS) != 1 ||
                 getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0))
             {
-                close(s);
+                sock_close(s);
                 continue;
             }
-            fcntl(s, F_SETFL, flags);       /* back to blocking; reads are polled */
+            fcntl(s, F_SETFL, flags);        /* back to blocking; reads are polled */
+#endif
             fd = s;
         }
         else
-            close(s);
+        {
+            sock_close(s);
+        }
     }
     freeaddrinfo(res);
     return fd;
@@ -281,6 +396,30 @@ static int tcp_open(const char *host, const char *port)
 
 #ifdef REPORTER_USE_TLS
 static SSL_CTX *tls_ctx = NULL;
+
+#ifdef _WIN32
+static void win_load_root_certs(SSL_CTX *ctx)
+{
+    HCERTSTORE hStore = CertOpenSystemStoreA(0, "ROOT");
+    PCCERT_CONTEXT pContext = NULL;
+    X509_STORE *store = SSL_CTX_get_cert_store(ctx);
+
+    if (!hStore || !store)
+        return;
+
+    while ((pContext = CertEnumCertificatesInStore(hStore, pContext)) != NULL)
+    {
+        const unsigned char *enc = pContext->pbCertEncoded;
+        X509 *x509 = d2i_X509(NULL, &enc, pContext->cbCertEncoded);
+        if (x509 != NULL)
+        {
+            X509_STORE_add_cert(store, x509);
+            X509_free(x509);
+        }
+    }
+    CertCloseStore(hStore, 0);
+}
+#endif
 
 static bool tls_open(link_t *l, const char *host)
 {
@@ -290,13 +429,17 @@ static bool tls_open(link_t *l, const char *host)
         if (tls_ctx == NULL)
             return false;
         SSL_CTX_set_min_proto_version(tls_ctx, TLS1_2_VERSION);
+#ifdef _WIN32
+        win_load_root_certs(tls_ctx);
+#else
         SSL_CTX_set_default_verify_paths(tls_ctx);
+#endif
         SSL_CTX_set_verify(tls_ctx, SSL_VERIFY_PEER, NULL);
     }
     l->ssl = SSL_new(tls_ctx);
     if (l->ssl == NULL)
         return false;
-    SSL_set_fd(l->ssl, l->fd);
+    SSL_set_fd(l->ssl, (int)l->fd);
     SSL_set_tlsext_host_name(l->ssl, host);
     SSL_set1_host(l->ssl, host);
     return SSL_connect(l->ssl) == 1;
@@ -313,9 +456,9 @@ static void link_close(link_t *l)
         l->ssl = NULL;
     }
 #endif
-    if (l->fd >= 0)
-        close(l->fd);
-    l->fd = -1;
+    if (l->fd != SOCK_INVALID)
+        sock_close(l->fd);
+    l->fd = SOCK_INVALID;
 } // end link_close
 
 /* all of buf, or false */
@@ -325,24 +468,29 @@ static bool link_write(link_t *l, const void *buf, size_t n)
 
     while (n > 0)
     {
-        ssize_t w;
+        size_t sent = 0;
 #ifdef REPORTER_USE_TLS
         if (l->ssl != NULL)
         {
             int k = SSL_write(l->ssl, p, (int)n);
             if (k <= 0)
                 return false;
-            w = k;
+            sent = (size_t)k;
         }
         else
 #endif
         {
-            w = send(l->fd, p, n, MSG_NOSIGNAL);
+#ifdef _WIN32
+            int w = send(l->fd, p, (int)n, 0);
+#else
+            ssize_t w = send(l->fd, p, n, MSG_NOSIGNAL);
+#endif
             if (w <= 0)
                 return false;
+            sent = (size_t)w;
         }
-        p += w;
-        n -= (size_t)w;
+        p += sent;
+        n -= sent;
     }
     return true;
 } // end link_write
@@ -367,7 +515,11 @@ static int link_read(link_t *l, char *buf, size_t cap)
     }
 #endif
     {
+#ifdef _WIN32
+        int r = recv(l->fd, buf, (int)cap, 0);
+#else
         ssize_t r = recv(l->fd, buf, cap, 0);
+#endif
         return (r > 0) ? (int)r : -1;
     }
 } // end link_read
@@ -375,16 +527,25 @@ static int link_read(link_t *l, char *buf, size_t cap)
 /* reads what is there, after a poll: false when the link is gone */
 static bool link_fill(link_t *l, int timeout_ms)
 {
-    struct pollfd pfd = { .fd = l->fd, .events = POLLIN };
     int k;
 
     if (l->rxlen >= sizeof(l->rx))
         return false;
+
+#ifdef _WIN32
+    WSAPOLLFD pfd = { .fd = l->fd, .events = POLLIN };
+    k = WSAPoll(&pfd, 1, timeout_ms);
+    if (k == SOCKET_ERROR)
+        return false;
+#else
+    struct pollfd pfd = { .fd = l->fd, .events = POLLIN };
     k = poll(&pfd, 1, timeout_ms);
     if (k < 0 && errno != EINTR)
         return false;
+#endif
     if (k <= 0)
         return true;
+
     k = link_read(l, l->rx + l->rxlen, sizeof(l->rx) - l->rxlen);
     if (k < 0)
         return false;
@@ -558,11 +719,11 @@ static bool on_packet(session_t *s, const char *text, const char *call, const ch
         if (strncmp(text, "42[\"connection_successful\"", 26) == 0)
         {
             /* send the whole state now, the server has none of it yet */
-            pthread_mutex_lock(&mu);
+            mu_lock(&mu);
             freq_dirty = freq_hz > 0;
             tx_dirty = true;
             msg_dirty = true;
-            pthread_mutex_unlock(&mu);
+            mu_unlock(&mu);
             s->connected = true;
             say("connected to FreeDV Reporter");
             return true;
@@ -596,7 +757,7 @@ static bool send_changes(session_t *s)
 
     if (!s->connected)
         return true;
-    pthread_mutex_lock(&mu);
+    mu_lock(&mu);
     for (int i = 0; i < rx_q_n; i++)
         if (t - rx_q[i].at <= RX_Q_AGE_MS)
             heard[nheard++] = rx_q[i];
@@ -625,7 +786,7 @@ static bool send_changes(session_t *s)
         snprintf(msg, sizeof(msg), "%s", status_msg);
         msg_dirty = false;
     }
-    pthread_mutex_unlock(&mu);
+    mu_unlock(&mu);
     if (rx_send)
         s->last_rx = t;
 
@@ -681,7 +842,7 @@ static bool send_changes(session_t *s)
 
 /* One connection, from the TCP connect until it ends.  true when it got as
  * far as connection_successful. */
-static bool session(const char *call, const char *grid) __attribute__((unused));
+static bool session(const char *call, const char *grid) UNUSED_ATTR;
 static bool session(const char *call, const char *grid)
 {
     session_t *s = calloc(1, sizeof(*s));
@@ -693,11 +854,11 @@ static bool session(const char *call, const char *grid)
 
     if (s == NULL)
         return false;
-    s->link.fd = -1;
+    s->link.fd = SOCK_INVALID;
     s->ping_deadline = now_ms() + 60000;
 
     s->link.fd = tcp_open(HOST, PORT);
-    if (s->link.fd < 0)
+    if (s->link.fd == SOCK_INVALID)
         snprintf(s->why, sizeof(s->why), "no connection to %s", HOST);
 #ifdef REPORTER_USE_TLS
     else if (!tls_open(&s->link, HOST))
@@ -775,7 +936,11 @@ static bool session(const char *call, const char *grid)
 } // end session
 
 #ifndef REPORTER_NO_TLS
+#ifdef _WIN32
+static DWORD WINAPI run(LPVOID arg)
+#else
 static void *run(void *arg)
+#endif
 {
     int backoff = 2000;
 
@@ -797,7 +962,7 @@ static void *run(void *arg)
         tls_ctx = NULL;
     }
 #endif
-    return NULL;
+    return 0;
 } // end run
 #endif
 
@@ -815,15 +980,37 @@ bool reporter_start(const char *call, const char *grid, reporter_log_fn log)
     if (thread_on && strcmp(call, cur_call) == 0 && strcmp(grid, cur_grid) == 0)
         return true;
     reporter_stop();
+
+#ifdef _WIN32
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+    {
+        if (log != NULL)
+            log("reporter: WSAStartup failed");
+        return false;
+    }
+#endif
+
     snprintf(cur_call, sizeof(cur_call), "%s", call);
     snprintf(cur_grid, sizeof(cur_grid), "%s", grid);
     log_fn = log;
     stop_req = false;
+
+#ifdef _WIN32
+    thread = CreateThread(NULL, 0, run, NULL, 0, NULL);
+    if (thread == NULL)
+    {
+        say("reporter: no thread");
+        WSACleanup();
+        return false;
+    }
+#else
     if (pthread_create(&thread, NULL, run, NULL) != 0)
     {
         say("reporter: no thread");
         return false;
     }
+#endif
     thread_on = true;
     return true;
 #endif
@@ -834,7 +1021,13 @@ void reporter_stop(void)
     if (!thread_on)
         return;
     stop_req = true;
+#ifdef _WIN32
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    WSACleanup();
+#else
     pthread_join(thread, NULL);
+#endif
     thread_on = false;
 } // end reporter_stop
 
@@ -845,21 +1038,21 @@ bool reporter_running(void)
 
 void reporter_set_freq(long long hz)
 {
-    pthread_mutex_lock(&mu);
+    mu_lock(&mu);
     if (hz != freq_hz)
     {
         freq_hz = hz;
         freq_dirty = true;
     }
-    pthread_mutex_unlock(&mu);
+    mu_unlock(&mu);
 } // end reporter_set_freq
 
 void reporter_set_tx(bool on)
 {
-    pthread_mutex_lock(&mu);
+    mu_lock(&mu);
     tx_on = on;
     tx_dirty = true;
-    pthread_mutex_unlock(&mu);
+    mu_unlock(&mu);
 } // end reporter_set_tx
 
 void reporter_report_rx(const char *call, int snr)
@@ -868,7 +1061,7 @@ void reporter_report_rx(const char *call, int snr)
 
     if (call == NULL || call[0] == '\0')
         return;
-    pthread_mutex_lock(&mu);
+    mu_lock(&mu);
     if (rx_q_n == RX_Q_MAX)               /* full: drop the oldest */
     {
         memmove(&rx_q[0], &rx_q[1], sizeof(rx_q[0]) * (RX_Q_MAX - 1));
@@ -882,12 +1075,12 @@ void reporter_report_rx(const char *call, int snr)
        receive cycle starts (reporter_rx_state) */
     snprintf(rx_call, sizeof(rx_call), "%s", call);
     rx_snr = snr;
-    pthread_mutex_unlock(&mu);
+    mu_unlock(&mu);
 } // end reporter_report_rx
 
 void reporter_rx_state(bool synced, const char *call, int snr)
 {
-    pthread_mutex_lock(&mu);
+    mu_lock(&mu);
     if (synced && !rx_on)                 /* a new receive cycle starts: forget the old callsign */
         rx_call[0] = '\0';
     rx_on = synced;                       /* periodic reports only while receiving */
@@ -897,13 +1090,13 @@ void reporter_rx_state(bool synced, const char *call, int snr)
             snprintf(rx_call, sizeof(rx_call), "%s", call);
         rx_snr = snr;
     }
-    pthread_mutex_unlock(&mu);
+    mu_unlock(&mu);
 } // end reporter_rx_state
 
 void reporter_set_message(const char *text)
 {
-    pthread_mutex_lock(&mu);
+    mu_lock(&mu);
     snprintf(status_msg, sizeof(status_msg), "%s", text != NULL ? text : "");
     msg_dirty = true;
-    pthread_mutex_unlock(&mu);
+    mu_unlock(&mu);
 } // end reporter_set_message
