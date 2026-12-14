@@ -45,6 +45,7 @@
 #include "fargan.h"
 #include "lpcnet.h"
 #include "reporter.h"
+#include "rade_text.h"
 
 #include <ctype.h>
 
@@ -86,7 +87,6 @@ static const char *XML =
     "    <status key=\"version\" label=\"Version\"/>\n"
     "    <status key=\"sync\" label=\"Sync\"/>\n"
     "    <status key=\"foff\" label=\"Freq offset\"/>\n"
-    "    <status key=\"mistune\" label=\"Tune\"/>\n"
     "    <meter  key=\"snrbar\" label=\"SNR\" min=\"-10\" max=\"20\" unit=\"dB\"/>\n"
     "    <log    key=\"log\" label=\"Events\" lines=\"4\"/>\n"
     "  </panel>\n"
@@ -114,6 +114,9 @@ typedef struct
     float      *cont_buf;                   /* 5 * RADE_NB_TOTAL_FEATURES */
     float      *feat;                       /* rade_rx() output */
     float      *eoo;                        /* rade_rx() end-of-over output, rade_n_eoo_bits() floats */
+    rade_text_t text_tx;                    /* end-of-over callsign encoder */
+    rade_text_t text_rx;                    /* end-of-over callsign decoder */
+    char        eoo_text[16];               /* callsign decoded by on_eoo_text(), "" if none */
 
     /* speech out: ring buffer at 16 kHz */
     float      *aq;
@@ -130,12 +133,16 @@ typedef struct
     int         tx_pcm_n;
     RADE_COMP  *tx_out;                     /* rade_tx() output */
     float      *tx_iq;                      /* interleaved I/Q for plugin_send_txiq() */
+    RADE_COMP  *tx_eoo;                     /* rade_tx_eoo() output: end-of-over frame */
+    float      *tx_eoo_iq;                  /* the same as interleaved I/Q */
+    int         tx_frames;                  /* RADE frames sent since keying; 0 = no EOO */
 
     /* panel */
     bool        last_sync;
     long        iq_since_status;
     double      snr_sum;
     int         snr_n;
+    char        rx_call[16];                /* last callsign heard in this sync, for the reporter; "" when none */
 } STREAM;
 
 static PLUGIN_CONN *conn;
@@ -239,6 +246,41 @@ static bool valid_call(const char *c)
             return false;
     return true;
 } // end valid_call
+
+/* End-of-over callsign: the RADE text codec (rade_text.c), the LDPC-coded,
+ * CRC-8 protected format the other RADE clients use on air. Longer
+ * callsigns are cut to EOO_CALL_MAX characters by the codec. */
+#define EOO_CALL_MAX 8
+
+/* rade_text_rx() calls this only when the CRC passes; s is the STREAM */
+static void on_eoo_text(rade_text_t rt, const char *txt, int len, void *state)
+{
+    STREAM *s = (STREAM *)state;
+
+    (void)rt;
+    if (len < 0)
+        len = 0;
+    if (len > EOO_CALL_MAX)
+        len = EOO_CALL_MAX;
+    memcpy(s->eoo_text, txt, (size_t)len);
+    s->eoo_text[len] = '\0';
+} // end on_eoo_text
+
+/* a callsign decoded from the EOO bits: a valid callsign with at least one
+ * letter and one digit, which rules out most noise decodes */
+static bool heard_call(const char *c)
+{
+    bool letter = false, digit = false;
+
+    if (!valid_call(c))
+        return false;
+    for (const char *p = c; *p != '\0'; p++)
+    {
+        letter |= isalpha((unsigned char)*p) != 0;
+        digit |= isdigit((unsigned char)*p) != 0;
+    }
+    return letter && digit;
+} // end heard_call
 
 /* a Maidenhead locator of 4 or 6 characters: AA00 or AA00aa */
 static bool valid_grid(const char *g)
@@ -348,14 +390,21 @@ static void on_start(void *user, int stream, bool tx, const char *mode)
         fprintf(stderr, "rade_plugin: out of memory\n");
         return;
     }
+    /* separate codec objects for TX and RX, so they never share state */
+    s->text_tx = rade_text_create();
+    s->text_rx = rade_text_create();
+    rade_text_set_rx_callback(s->text_rx, on_eoo_text, s);
     if (tx)
     {
         s->frames_per_mf = s->n_feat / RADE_NB_TOTAL_FEATURES;
         s->tx_feat = malloc(sizeof(float) * s->n_feat);
         s->tx_out = malloc(sizeof(RADE_COMP) * rade_n_tx_out(s->r));
         s->tx_iq = malloc(sizeof(float) * 2 * rade_n_tx_out(s->r));
+        s->tx_eoo = malloc(sizeof(RADE_COMP) * rade_n_tx_eoo_out(s->r));
+        s->tx_eoo_iq = malloc(sizeof(float) * 2 * rade_n_tx_eoo_out(s->r));
         s->enc = lpcnet_encoder_create();
-        if (!s->tx_feat || !s->tx_out || !s->tx_iq || !s->enc || s->frames_per_mf < 1)
+        if (!s->tx_feat || !s->tx_out || !s->tx_iq || !s->tx_eoo || !s->tx_eoo_iq ||
+            !s->enc || s->frames_per_mf < 1)
         {
             fprintf(stderr, "rade_plugin: transmit setup failed\n");
             return;
@@ -389,6 +438,10 @@ static void free_stream(STREAM *s)
     free(s->fargan);
     free(s->cont_buf);
     free(s->feat);
+    if (s->text_tx)
+        rade_text_destroy(s->text_tx);
+    if (s->text_rx)
+        rade_text_destroy(s->text_rx);
     free(s->eoo);
     free(s->aq);
     if (s->enc)
@@ -396,6 +449,8 @@ static void free_stream(STREAM *s)
     free(s->tx_feat);
     free(s->tx_out);
     free(s->tx_iq);
+    free(s->tx_eoo);
+    free(s->tx_eoo_iq);
     memset(s, 0, sizeof(*s));
 } // end free_stream
 
@@ -543,7 +598,32 @@ static void on_rxiq(void *user, int stream, const float *iq, int n)
         int has_eoo = 0;
         int n_out = rade_rx(s->r, s->feat, &has_eoo, s->eoo, s->rx_buf);
         if (has_eoo)
+        {
+            /* the sender's callsign is in the end-of-over bits: decode it
+               (on_eoo_text() gets it if the CRC passes) and report it as
+               heard, with the SNR of this over */
             plugin_status(conn, stream, "log=end of over\n");
+            s->eoo_text[0] = '\0';
+            rade_text_rx(s->text_rx, s->eoo, rade_n_eoo_bits(s->r) / 2);
+            {
+                /* DEBUG: what the callsign decoder was given */
+                int ne = rade_n_eoo_bits(s->r);
+                double e = 0.0;
+                for (int k = 0; k < ne; k++)
+                    e += (double)s->eoo[k] * s->eoo[k];
+                fprintf(stderr, "rade eoo dbg: n_eoo %d rms %.3f first %.2f %.2f %.2f %.2f text '%s'\n",
+                        ne, ne > 0 ? sqrt(e / ne) : 0.0,
+                        s->eoo[0], s->eoo[1], s->eoo[2], s->eoo[3], s->eoo_text);
+            }
+            if (s->eoo_text[0] != '\0' && heard_call(s->eoo_text))
+            {
+                int snr = rade_snrdB_3k_est(s->r);
+
+                reporter_report_rx(s->eoo_text, snr);
+                snprintf(s->rx_call, sizeof(s->rx_call), "%s", s->eoo_text);
+                plugin_status(conn, stream, "log=heard %s, SNR %d dB\n", s->eoo_text, snr);
+            }
+        }
         /* DEBUG: every 100 modem calls */
         static long dbg_rx = 0;
         if (++dbg_rx % 100 == 0)
@@ -609,12 +689,15 @@ static void on_rxiq(void *user, int stream, const float *iq, int n)
             plugin_status(conn, stream, "log=%s\n", sync ? "sync" : "lost sync");
             s->last_sync = sync;
         }
+        if (!sync)
+            s->rx_call[0] = '\0';
+        if (stream == rep_stream)
+            reporter_rx_state(sync, s->rx_call, (int)rade_snrdB_3k_est(s->r));
         if (sync)
             plugin_status(conn, stream, "sync=%s\nfoff=%.1f Hz\nsnrbar=%.1f\n",
                           "in sync", rade_freq_offset(s->r), snr);
         else
             plugin_status(conn, stream, "sync=%s\nfoff=\nsnrbar=%d\n", "searching", -10);
-        plugin_status(conn, stream, "mistune=%d\n", rade_mistune(s->r));
     }
 } // end on_rxiq
 
@@ -670,10 +753,53 @@ static void on_mic(void *user, int stream, const float *audio, int n)
                 s->tx_iq[2 * k + 1] = qsign * s->tx_out[k].imag;
             }
             plugin_send_txiq(conn, stream, s->tx_iq, nout);
+            s->tx_frames++;
         }
     }
 } // end on_mic
 
+
+/* End of over: the end-of-over frame carries our callsign, so the other
+ * station can identify us.  Sent only when speech went out in this over. */
+static void send_eoo(STREAM *s, int stream)
+{
+    char call[EOO_CALL_MAX + 1];
+    size_t n = strlen(cfg.call);
+    int nbits = s->r ? rade_n_eoo_bits(s->r) : 0;
+    float *bits;
+
+    if (s->tx_frames == 0 || s->r == NULL)
+        return;
+    s->tx_frames = 0;
+    if (!valid_call(cfg.call))
+        return;
+    if (n > EOO_CALL_MAX)
+    {
+        plugin_status(conn, stream, "log=EOO not sent: callsign longer than %d\n", EOO_CALL_MAX);
+        return;
+    }
+    if (nbits <= 0 || (bits = malloc(sizeof(float) * nbits)) == NULL)
+        return;
+    for (size_t i = 0; i < n; i++)
+        call[i] = (char)toupper((unsigned char)cfg.call[i]);
+    call[n] = '\0';
+    rade_text_generate_tx_string(s->text_tx, call, (int)n, bits, nbits);
+    rade_tx_set_eoo_bits(s->r, bits);
+    free(bits);
+
+    int nout = rade_tx_eoo(s->r, s->tx_eoo);
+    if (nout <= 0)
+        return;
+    /* same single-sideband mapping as the speech frames */
+    const float qsign = s->lsb ? -1.0f : 1.0f;
+    for (int k = 0; k < nout; k++)
+    {
+        s->tx_eoo_iq[2 * k]     = s->tx_eoo[k].real;
+        s->tx_eoo_iq[2 * k + 1] = qsign * s->tx_eoo[k].imag;
+    }
+    plugin_send_txiq(conn, stream, s->tx_eoo_iq, nout);
+    plugin_status(conn, stream, "log=end of over sent as %s\n", call);
+} // end send_eoo
 
 static void on_mox(void *user, int stream, bool on)
 {
@@ -681,9 +807,12 @@ static void on_mox(void *user, int stream, bool on)
     reporter_set_tx(on);
     if (stream < 0 || stream >= MAX_STREAMS || !st[stream].active)
         return;
-    /* nothing to send yet, so finish straight away when unkeyed */
+    /* end of over: the EOO frame, then the TX is done */
     if (!on)
+    {
+        send_eoo(&st[stream], stream);
         plugin_send_txdone(conn, stream);
+    }
 } // end on_mox
 
 

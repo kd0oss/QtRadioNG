@@ -455,8 +455,16 @@ int server_run(const SERVER_OPTIONS *options)
         fprintf(stderr, "flexradio: bad dspserver address %s\n", opts.dsp_server_address);
         return 1;
     }
-    if (!radio_open(&opts.radio, on_iq, NULL))
-        return 1;
+    // The radio can refuse to create a panadapter while its receivers are
+    // busy, so keep trying until it works or we are asked to stop.
+    while (!radio_open(&opts.radio, on_iq, NULL))
+    {
+        fprintf(stderr, "flexradio: retrying the radio in 5 s\n");
+        for (int i = 0; i < 50 && !atomic_load(&stop_requested); i++)
+            usleep(100000);
+        if (atomic_load(&stop_requested))
+            return 0;
+    }
 
     while (!atomic_load(&stop_requested) && radio_is_open())
     {

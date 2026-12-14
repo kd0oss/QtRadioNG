@@ -41,6 +41,7 @@ static radio_iq_fn     iq_cb = NULL;
 static void           *iq_user = NULL;
 
 static uint32_t pan_id = 0;
+static bool     pan_created = false;       // we made pan_id, so we remove it on close
 static atomic_uint iq_stream_id = 0;
 static atomic_int  iq_rate = 48000;
 static atomic_bool payload_big_endian = false;
@@ -393,6 +394,46 @@ static bool open_udp(void)
 } // end open_udp
 
 
+/* A panadapter the radio already has (one of its slices is on it), or 0.
+ * AetherSDR adopts these rather than creating another. */
+static uint32_t existing_pan(void)
+{
+    char reply[1024];
+    int ids[MAX_SLICES];
+    int nids = 0;
+    uint32_t found = 0;
+
+    if (flex_command(reply, sizeof(reply), "slice list") != 0)
+        return 0;
+    for (char *p = reply; *p != '\0' && nids < MAX_SLICES; )
+    {
+        char *end;
+        long k = strtol(p, &end, 10);
+        if (end == p)
+        {
+            p++;
+            continue;
+        }
+        if (k >= 0 && k < MAX_SLICES)
+            ids[nids++] = (int)k;
+        p = end;
+    }
+    if (nids == 0)
+        return 0;
+    // the slice status (its pan=) arrives after "sub slice all"; give it a moment
+    for (int wait = 0; wait < 20 && found == 0; wait++)
+    {
+        pthread_mutex_lock(&state_lock);
+        for (int i = 0; i < nids && found == 0; i++)
+            found = slice_pan[ids[i]];
+        pthread_mutex_unlock(&state_lock);
+        if (found == 0)
+            usleep(100000);
+    }
+    return found;
+} // end existing_pan
+
+
 static uint32_t parse_id(const char *reply)
 {
     const char *p = strstr(reply, "pan=");
@@ -467,14 +508,27 @@ bool radio_open(const RADIO_OPTIONS *options, radio_iq_fn iq, void *user)
     flex_command(NULL, 0, "sub pan all");
     flex_command(NULL, 0, "sub daxiq all");
 
-    if (flex_command(reply, sizeof(reply), "display panafall create x=100 y=100") != 0 &&
-        flex_command(reply, sizeof(reply), "display pan create x=100 y=100") != 0)
+    pan_id = existing_pan();
+    if (pan_id != 0)
+        fprintf(stderr, "flexradio: using the radio's panadapter 0x%08X\n", pan_id);
+    else
     {
-        fprintf(stderr, "flexradio: could not create a panadapter\n");
-        radio_close();
-        return false;
+        // AetherSDR sends the same first command; its fallback is "panadapter create"
+        long rc = flex_command(reply, sizeof(reply), "display panafall create x=100 y=100");
+        // 0x50000061 and 0x50000063 are local refusals, not the radio's answer
+        if (rc > 0 && rc != 0x50000061 && rc != 0x50000063)
+            rc = flex_command(reply, sizeof(reply), "panadapter create");
+        if (rc != 0 || parse_id(reply) == 0)
+        {
+            // which slices are in use tells why the radio refused the panadapter
+            flex_command(reply, sizeof(reply), "slice list");
+            fprintf(stderr, "flexradio: could not create a panadapter (slices on the radio: %s)\n", reply);
+            radio_close();
+            return false;
+        }
+        pan_id = parse_id(reply);
+        pan_created = true;
     }
-    pan_id = parse_id(reply);
     fprintf(stderr, "flexradio: panadapter 0x%08X\n", pan_id);
 
     if (flex_command(reply, sizeof(reply), "display pan rfgain_info 0x%08X", pan_id) == 0)
@@ -520,7 +574,7 @@ void radio_close(void)
     {
         if (atomic_load(&iq_stream_id) != 0)
             flex_command(NULL, 0, "stream remove 0x%08X", atomic_load(&iq_stream_id));
-        if (pan_id != 0)
+        if (pan_id != 0 && pan_created)
             flex_command(NULL, 0, "display pan remove 0x%08X", pan_id);
     }
     flex_disconnect();
@@ -537,6 +591,7 @@ void radio_close(void)
     }
     atomic_store(&iq_stream_id, 0);
     pan_id = 0;
+    pan_created = false;
     memset(slice_pan, 0, sizeof(slice_pan));
     slice_muted = -1;
     is_open = false;

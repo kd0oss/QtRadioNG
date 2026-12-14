@@ -30,4 +30,19 @@ void reporter_set_freq(long long hz);
 void reporter_set_tx(bool on);
 void reporter_set_message(const char *text);
 
+/* A station heard: the callsign decoded from its end-of-over, with the SNR
+ * (dB) of that over.  Sent as an rx_report when connected.  Reports made
+ * while not connected wait for the connection, for up to 60 s. */
+void reporter_report_rx(const char *call, int snr);
+
+/* While RADE is synced: an rx_report about once a second with the last
+ * callsign heard (may be empty) and the SNR, so the station shows as
+ * receiving.  synced false stops it. */
+void reporter_rx_state(bool synced, const char *call, int snr);
+
+/* A station heard: the callsign decoded from its end-of-over, with the SNR
+ * (dB) of that over.  Sent as an rx_report when connected.  Reports made
+ * while not connected wait for the connection, for up to 60 s. */
+void reporter_report_rx(const char *call, int snr);
+
 #endif /* RADE_REPORTER_H */
